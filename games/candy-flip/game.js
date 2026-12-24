@@ -1,0 +1,730 @@
+/* 🍬 냠냠 별사탕 뒤집기 — 1인 기억력 퍼즐 8단계 + 2인 실시간 턴제 점수 대결 */
+(function () {
+  'use strict';
+
+  var GAME_ID = 'candy-flip';
+  var $ = function (id) { return document.getElementById(id); };
+
+  var SYMBOLS = ['🍓', '🍬', '🍭', '🧁', '⭐', '🌈', '🍩', '🍪', '🍒', '🍫'];
+  var STAGES = [
+    { name: '첫 별사탕', rows: 4, cols: 2, pairs: 4, peek: 2400 },
+    { name: '반짝반짝', rows: 4, cols: 2, pairs: 4, peek: 1300 },
+    { name: '사탕 상자', rows: 4, cols: 3, pairs: 6, peek: 2100 },
+    { name: '빠른 눈', rows: 4, cols: 3, pairs: 6, peek: 1100 },
+    { name: '별사탕 광장', rows: 4, cols: 4, pairs: 8, peek: 1900 },
+    { name: '집중 집중', rows: 4, cols: 4, pairs: 8, peek: 1000 },
+    { name: '사탕 가득', rows: 4, cols: 5, pairs: 10, peek: 1700 },
+    { name: '별사탕 대장', rows: 4, cols: 5, pairs: 10, peek: 850 }
+  ];
+  var BATTLE_PAIRS = 8;
+
+  var menuEl, playEl, stagePanel, stageGrid, lobbyWrap, lobbyBox, playBarEl;
+  var soloHud, battleHud, hudStage, hudPairs, hudMiss, hudTime;
+  var battleMeCard, battleOppCard, battleMeName, battleOppName, battleMeScore, battleOppScore, battleTurn;
+  var boardEl, candyTipEl, btnReset, btnQuit, backLink, btnStageBack;
+
+  var mode = '1p'; // 1p | battle
+  var phase = 'idle'; // idle | preview | playing | cleared | over
+  var stageIdx = 0;
+  var timers = [];
+  var cardEls = [];
+
+  // 1P state
+  var soloDeck = [];
+  var soloMatched = [];
+  var soloFlipped = [];
+  var soloLock = false;
+  var soloPreviewing = false;
+  var soloMisses = 0;
+  var soloPairs = 0;
+  var soloStartTime = 0;
+  var soloElapsed = 0;
+  var soloTimer = null;
+
+  // 2P state
+  var session = null;
+  var role = 'host';
+  var lobbyCtl = null;
+  var playBarCtl = null;
+  var currentModal = null;
+  var players = { me: { name: '연아', color: '#ff6fa8' }, opp: { name: '연우', color: '#4f9dff' } };
+  var cfState = null;
+  var battlePhase = 'waiting'; // waiting | playing | done | paused | over
+  var battleFirst = 'host';
+  var battleResultShown = false;
+
+  function after(fn, ms) {
+    var id = setTimeout(function () {
+      var i = timers.indexOf(id); if (i >= 0) timers.splice(i, 1);
+      fn();
+    }, ms);
+    timers.push(id); return id;
+  }
+  function clearTimers() {
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    timers = [];
+    clearSoloTimer();
+  }
+  function clearSoloTimer() {
+    if (soloTimer) { clearInterval(soloTimer); soloTimer = null; }
+  }
+  function closeCurrentModal() { if (currentModal) { try { currentModal.close(); } catch (e) {} currentModal = null; } }
+  function fmtTime(sec) {
+    sec = Math.max(0, sec || 0);
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function shuffle(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+  function colorClass(color) {
+    if (!color) return 'pink';
+    var c = String(color).toLowerCase();
+    if (c.indexOf('4f9dff') >= 0 || c.indexOf('59a8') >= 0 || c.indexOf('blue') >= 0) return 'blue';
+    return 'pink';
+  }
+
+  /* ----------------------- 메뉴/화면 ----------------------- */
+  function renderStages() {
+    var html = '';
+    for (var i = 0; i < STAGES.length; i++) {
+      var st = STAGES[i];
+      var stars = ArcadeStorage.getStars(GAME_ID, 's' + (i + 1));
+      var bestTime = ArcadeStorage.getBest(GAME_ID, 'time_s' + (i + 1), null);
+      html +=
+        '<button type="button" class="candy-stage-btn" data-idx="' + i + '" data-sfx="tap">' +
+          '<span class="st-top"><span class="st-num">' + (i + 1) + '단계</span><span class="st-stars">' + ArcadeUI.starsHTML(stars, 3) + '</span></span>' +
+          '<span class="st-name">' + ArcadeUI.esc(st.name) + '</span>' +
+          '<span class="st-sub">' + st.rows + '×' + st.cols + ' · ' + (bestTime !== null ? '최고 ' + fmtTime(bestTime / 1000) : '사탕 ' + (st.pairs * 2) + '장') + '</span>' +
+        '</button>';
+    }
+    stageGrid.innerHTML = html;
+  }
+
+  function showPlayScreen() {
+    menuEl.classList.add('hidden');
+    playEl.classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+
+  function cleanupSession() {
+    if (playBarCtl) { try { playBarCtl.destroy(); } catch (e) {} playBarCtl = null; }
+    if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} lobbyCtl = null; }
+    if (session) { try { session.leave(); } catch (e) {} session = null; }
+  }
+
+  function exitToMenu(openStages) {
+    clearTimers();
+    closeCurrentModal();
+    phase = 'idle'; battlePhase = 'waiting';
+    cleanupSession();
+    playBarEl.innerHTML = '';
+    playEl.classList.add('hidden');
+    menuEl.classList.remove('hidden');
+    lobbyWrap.classList.add('hidden');
+    stagePanel.classList.toggle('hidden', !openStages);
+    if (openStages) renderStages();
+    window.scrollTo(0, 0);
+  }
+
+  function confirmExit() {
+    if (playEl.classList.contains('hidden')) return;
+    currentModal = ArcadeUI.modal({
+      icon: '🚪',
+      title: '게임을 그만둘까요?',
+      subtitle: mode === 'battle' ? '2인 대결 연결이 끊어져요.' : '지금 나가면 이번 스테이지는 기록되지 않아요.',
+      buttons: [
+        { label: '▶ 계속 놀기', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; } },
+        { label: '← 그만두기', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; clearTimers(); setTimeout(function () { exitToMenu(false); }, 60); } }
+      ],
+      dismissible: true
+    });
+  }
+
+  /* ----------------------- 카드 렌더 ----------------------- */
+  function buildCards(deck, cols) {
+    boardEl.style.setProperty('--cols', cols);
+    var html = '';
+    for (var i = 0; i < deck.length; i++) {
+      html += '<button type="button" class="card" data-idx="' + i + '" aria-label="' + (i + 1) + '번 카드">' +
+        '<div class="card-inner">' +
+          '<div class="card-face card-back"></div>' +
+          '<div class="card-face card-front"><span>' + deck[i] + '</span></div>' +
+        '</div>' +
+      '</button>';
+    }
+    boardEl.innerHTML = html;
+    cardEls = Array.prototype.slice.call(boardEl.querySelectorAll('.card'));
+  }
+
+  function setCardClass(idx, up, matched, sym) {
+    var el = cardEls[idx];
+    if (!el) return;
+    el.classList.toggle('up', !!up);
+    el.classList.toggle('matched', !!matched);
+    el.setAttribute('aria-label', (idx + 1) + '번 카드' + (matched ? ' (짝 맞춤)' : '') + (up && sym ? ', ' + sym : ''));
+  }
+
+  function updateSoloCards() {
+    for (var i = 0; i < soloDeck.length; i++) {
+      var up = soloPreviewing || soloMatched[i] || soloFlipped.indexOf(i) >= 0;
+      setCardClass(i, up, soloMatched[i], soloDeck[i]);
+    }
+    boardEl.classList.toggle('previewing', soloPreviewing);
+    boardEl.classList.remove('waiting-turn');
+  }
+
+  function updateBattleCards() {
+    if (!cfState) return;
+    for (var i = 0; i < cfState.deck.length; i++) {
+      var up = cfState.matched[i] || cfState.flipped.indexOf(i) >= 0;
+      setCardClass(i, up, cfState.matched[i], cfState.deck[i]);
+    }
+    var myTurn = cfState.turn === role;
+    boardEl.classList.toggle('waiting-turn', !myTurn);
+    boardEl.classList.remove('previewing');
+  }
+
+  /* ----------------------- 1인 플레이 ----------------------- */
+  function updateSoloHud() {
+    if (mode !== '1p') return;
+    var found = 0;
+    for (var i = 0; i < soloMatched.length; i++) if (soloMatched[i]) found++;
+    found = Math.floor(found / 2);
+    hudStage.textContent = '스테이지 ' + (stageIdx + 1) + '/' + STAGES.length + ' · ' + STAGES[stageIdx].name;
+    hudPairs.textContent = '찾은 짝 ' + found + '/' + soloPairs;
+    hudMiss.textContent = '실수 ' + soloMisses;
+  }
+  function updateSoloTime() {
+    soloElapsed = performance.now() - soloStartTime;
+    hudTime.textContent = '⏱ ' + fmtTime(soloElapsed / 1000);
+  }
+  function startSoloTimer() {
+    clearSoloTimer();
+    soloStartTime = performance.now();
+    soloElapsed = 0;
+    hudTime.textContent = '⏱ 0:00';
+    soloTimer = setInterval(updateSoloTime, 250);
+  }
+
+  function startStage1P(idx) {
+    clearTimers(); closeCurrentModal(); cleanupSession();
+    playBarEl.innerHTML = '';
+    mode = '1p'; phase = 'preview';
+    stageIdx = Math.max(0, Math.min(STAGES.length - 1, idx));
+    var st = STAGES[stageIdx];
+    soloPairs = st.pairs;
+    soloMisses = 0;
+    soloFlipped = [];
+    soloLock = false;
+    soloPreviewing = true;
+    soloElapsed = 0;
+    soloDeck = [];
+    for (var i = 0; i < st.pairs; i++) { soloDeck.push(SYMBOLS[i % SYMBOLS.length]); soloDeck.push(SYMBOLS[i % SYMBOLS.length]); }
+    shuffle(soloDeck);
+    soloMatched = new Array(soloDeck.length).fill(false);
+
+    soloHud.classList.remove('hidden');
+    battleHud.classList.add('hidden');
+    btnReset.classList.remove('hidden');
+    showPlayScreen();
+    buildCards(soloDeck, st.cols);
+    updateSoloCards();
+    updateSoloHud();
+    hudTime.textContent = '⏱ 0:00';
+    candyTipEl.className = 'candy-tip preview';
+    candyTipEl.textContent = '👀 사탕을 잘 외워 두세요! ' + Math.round(st.peek / 100) / 10 + '초 뒤에 뒤집혀요!';
+
+    after(function () {
+      if (mode !== '1p' || phase !== 'preview') return;
+      soloPreviewing = false;
+      updateSoloCards();
+      phase = 'playing';
+      candyTipEl.className = 'candy-tip';
+      candyTipEl.textContent = '💡 같은 사탕 두 장을 찾아 톡톡!';
+      startSoloTimer();
+      ArcadeAudio.play('tick');
+    }, st.peek);
+  }
+
+  function onCardClickSolo(idx) {
+    if (mode !== '1p' || phase !== 'playing' || soloLock || soloPreviewing) return;
+    if (idx < 0 || idx >= soloDeck.length) return;
+    if (soloMatched[idx] || soloFlipped.indexOf(idx) >= 0) return;
+    soloFlipped.push(idx);
+    setCardClass(idx, true, false, soloDeck[idx]);
+    ArcadeAudio.play('flip');
+    ArcadeUI.vibrate(12);
+    if (soloFlipped.length < 2) return;
+    soloLock = true;
+    var a = soloFlipped[0], b = soloFlipped[1];
+    if (soloDeck[a] === soloDeck[b]) {
+      soloMatched[a] = true;
+      soloMatched[b] = true;
+      soloFlipped = [];
+      updateSoloCards();
+      updateSoloHud();
+      ArcadeAudio.play('match');
+      ArcadeUI.vibrate([18, 20, 28]);
+      if (soloMatched.every(Boolean)) {
+        after(function () { if (phase === 'playing') finishStage1P(); }, 480);
+      } else {
+        after(function () { soloLock = false; }, 260);
+      }
+    } else {
+      soloMisses++;
+      updateSoloHud();
+      ArcadeAudio.play('miss');
+      after(function () {
+        if (mode !== '1p' || phase !== 'playing') return;
+        soloFlipped = [];
+        soloLock = false;
+        updateSoloCards();
+      }, 820);
+    }
+  }
+
+  function finishStage1P() {
+    if (phase !== 'playing' && phase !== 'cleared') return;
+    if (phase === 'cleared') return;
+    phase = 'cleared';
+    clearSoloTimer();
+    updateSoloTime();
+    var st = STAGES[stageIdx];
+    var stars = soloMisses <= Math.ceil(soloPairs * 0.75) ? 3 : (soloMisses <= Math.ceil(soloPairs * 1.75) ? 2 : 1);
+    ArcadeStorage.recordStars(GAME_ID, 's' + (stageIdx + 1), stars);
+    ArcadeStorage.recordBest(GAME_ID, 'time_s' + (stageIdx + 1), Math.round(soloElapsed), true);
+    ArcadeStorage.recordBest(GAME_ID, 'miss_s' + (stageIdx + 1), soloMisses, true);
+    ArcadeAudio.play('win');
+    ArcadeUI.confetti(stars === 3 ? 46 : 26);
+    ArcadeUI.vibrate([45, 35, 70]);
+    renderStages();
+    var idx = stageIdx;
+    var hasNext = idx < STAGES.length - 1;
+    var html =
+      '<div class="big-stars">' + ArcadeUI.starsHTML(stars, 3) + '</div>' +
+      '<div class="result-line">실수 <b>' + soloMisses + '번</b> · ⏱ ' + fmtTime(soloElapsed / 1000) + '</div>' +
+      '<div class="result-line small">' + (stars === 3 ? '완벽한 기억력! 냠냠! 🍬' : (stars === 2 ? '냠냠 잘했어요! ✨' : '모두 찾았어요! 다음엔 실수를 줄여 봐요!')) + '</div>';
+    currentModal = ArcadeUI.modal({
+      icon: '🍬',
+      title: '별사탕 냠냠 성공!',
+      subtitle: (idx + 1) + '단계 · ' + ArcadeUI.esc(st.name) + ' (' + st.rows + '×' + st.cols + ')',
+      html: html,
+      buttons: [
+        { label: hasNext ? '다음 스테이지 ▶' : '🗺 스테이지 목록', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { if (hasNext) startStage1P(idx + 1); else exitToMenu(true); }, 60); } },
+        { label: '🔁 다시 도전', variant: 'blue', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { startStage1P(idx); }, 60); } },
+        { label: '🗺 스테이지 목록', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(true); }, 60); } }
+      ],
+      dismissible: false
+    });
+  }
+
+  /* ----------------------- 2인 대결 ----------------------- */
+  function openLobby2P() {
+    stagePanel.classList.add('hidden');
+    lobbyWrap.classList.remove('hidden');
+    if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} }
+    lobbyCtl = ArcadeMP.openLobby(lobbyBox, {
+      gameId: GAME_ID,
+      icon: '🍬',
+      onStart: startBattleFromLobby,
+      onCancel: function () { lobbyCtl = null; lobbyWrap.classList.add('hidden'); }
+    });
+  }
+
+  function startBattleFromLobby(s) {
+    session = s; role = s.role; mode = 'battle';
+    players.me = { name: s.me.name, color: s.me.color };
+    players.opp = s.peerInfo ? { name: s.peerInfo.name, color: s.peerInfo.color } : { name: '친구', color: '#4f9dff' };
+    cfState = null;
+    battlePhase = 'waiting';
+    battleResultShown = false;
+    phase = 'playing';
+    lobbyWrap.classList.add('hidden');
+    showPlayScreen();
+    playBarCtl = ArcadeMP.mountPlayBar(playBarEl, s, { onLeave: confirmExit });
+    soloHud.classList.add('hidden');
+    battleHud.classList.remove('hidden');
+    btnReset.classList.add('hidden');
+    boardEl.innerHTML = '';
+    boardEl.style.setProperty('--cols', 4);
+    boardEl.classList.remove('waiting-turn', 'previewing');
+    battleMeName.textContent = players.me.name;
+    battleOppName.textContent = players.opp.name;
+    battleMeScore.textContent = '0';
+    battleOppScore.textContent = '0';
+    battleTurn.textContent = '곧 시작...';
+    candyTipEl.className = 'candy-tip';
+    candyTipEl.textContent = role === 'host' ? '🍬 별사탕을 섞고 있어요!' : '호스트가 별사탕을 섞는 중...';
+
+    s.on('message', onBattleMessage);
+    s.on('peer', function (d) {
+      if (d && d.peer) { players.opp = { name: d.peer.name, color: d.peer.color }; if (cfState) updateBattleHud(); }
+    });
+    s.on('peerBye', function (d) {
+      clearTimers();
+      if (playEl.classList.contains('hidden')) return;
+      battlePhase = 'over'; phase = 'over';
+      closeCurrentModal();
+      currentModal = ArcadeUI.modal({
+        icon: '😢',
+        title: '상대가 나갔어요',
+        subtitle: (d && d.name ? d.name + ' 님이 ' : '') + '게임을 나갔어요.',
+        buttons: [{ label: '🎮 게임 메뉴로', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } }],
+        dismissible: false
+      });
+    });
+    s.on('peerLeave', function () {
+      if (playEl.classList.contains('hidden') || battlePhase === 'over') return;
+      battlePhase = 'paused';
+      ArcadeUI.toast('연결이 잠시 끊겼어요. 다시 연결하는 중...', 2000);
+    });
+    s.on('peerJoin', function (d) {
+      if (!d || !d.reconnected || battlePhase === 'over') return;
+      ArcadeUI.toast('다시 연결됐어요! 🎉', 1600);
+      if (role === 'host' && cfState && session) {
+        session.send('cf:sync', { state: copyState(cfState) });
+        if (battlePhase === 'paused') battlePhase = cfState.done ? 'done' : 'playing';
+        updateBattleCards(); updateBattleHud();
+      } else if (role === 'guest' && cfState) {
+        if (battlePhase === 'paused') battlePhase = cfState.done ? 'done' : 'playing';
+        updateBattleCards(); updateBattleHud();
+      }
+    });
+    s.on('error', function (e) { if (!playEl.classList.contains('hidden')) ArcadeUI.toast(ArcadeMP.errorMessageFor(e)); });
+
+    if (role === 'host') {
+      after(function () { if (session && role === 'host') startBattle2P('host'); }, 300);
+    }
+  }
+
+  function copyState(st) {
+    return {
+      deck: st.deck.slice(),
+      matched: st.matched.slice(),
+      flipped: st.flipped.slice(),
+      turn: st.turn,
+      score: { host: st.score.host, guest: st.score.guest },
+      locked: !!st.locked,
+      done: !!st.done,
+      winner: st.winner || null
+    };
+  }
+
+  function startBattle2P(firstTurn) {
+    if (!session || session.closed || role !== 'host') return;
+    clearTimers(); closeCurrentModal();
+    battleFirst = firstTurn === 'guest' ? 'guest' : 'host';
+    battleResultShown = false;
+    var deck = [];
+    for (var i = 0; i < BATTLE_PAIRS; i++) { deck.push(SYMBOLS[i]); deck.push(SYMBOLS[i]); }
+    shuffle(deck);
+    cfState = {
+      deck: deck,
+      matched: new Array(deck.length).fill(false),
+      flipped: [],
+      turn: battleFirst,
+      score: { host: 0, guest: 0 },
+      locked: false,
+      done: false,
+      winner: null
+    };
+    battlePhase = 'playing';
+    buildCards(deck, 4);
+    updateBattleCards();
+    updateBattleHud();
+    candyTipEl.className = 'candy-tip';
+    candyTipEl.textContent = '💡 짝을 맞추면 한 번 더! 틀리면 상대 차례가 돼요!';
+    session.send('cf:start', { deck: deck, turn: battleFirst });
+    ArcadeAudio.play('tick');
+  }
+
+  function broadcastBattleState() {
+    if (!session || session.closed || !cfState) return;
+    session.send('cf:state', { state: copyState(cfState) });
+  }
+
+  function updateBattleHud() {
+    if (!cfState) return;
+    var myScore = role === 'host' ? cfState.score.host : cfState.score.guest;
+    var oppScore = role === 'host' ? cfState.score.guest : cfState.score.host;
+    battleMeName.textContent = players.me.name;
+    battleOppName.textContent = players.opp.name;
+    battleMeScore.textContent = String(myScore);
+    battleOppScore.textContent = String(oppScore);
+    var myTurn = cfState.turn === role;
+    battleMeCard.classList.toggle('active', myTurn && !cfState.done);
+    battleOppCard.classList.toggle('active', !myTurn && !cfState.done);
+    if (cfState.done) {
+      battleTurn.textContent = '🎉 모든 짝을 찾았어요!';
+      battleTurn.classList.remove('my-turn', 'opp-turn');
+    } else if (myTurn) {
+      battleTurn.textContent = '👉 내 차례! 카드 두 장을 골라요!';
+      battleTurn.classList.add('my-turn');
+      battleTurn.classList.remove('opp-turn');
+    } else {
+      battleTurn.textContent = '⏳ ' + players.opp.name + ' 차례를 기다려요...';
+      battleTurn.classList.remove('my-turn');
+      battleTurn.classList.add('opp-turn');
+    }
+  }
+
+  function applyFlipHost(who, idx) {
+    if (!cfState || cfState.done || cfState.locked || cfState.turn !== who) return;
+    if (idx < 0 || idx >= cfState.deck.length) return;
+    if (cfState.matched[idx] || cfState.flipped.indexOf(idx) >= 0) return;
+    cfState.flipped.push(idx);
+    ArcadeAudio.play('flip');
+    ArcadeUI.vibrate(12);
+    updateBattleCards();
+    updateBattleHud();
+    if (cfState.flipped.length < 2) {
+      broadcastBattleState();
+      return;
+    }
+    var a = cfState.flipped[0], b = cfState.flipped[1];
+    if (cfState.deck[a] === cfState.deck[b]) {
+      cfState.matched[a] = true;
+      cfState.matched[b] = true;
+      cfState.score[who]++;
+      cfState.flipped = [];
+      updateBattleCards();
+      updateBattleHud();
+      broadcastBattleState();
+      ArcadeAudio.play('match');
+      ArcadeUI.vibrate([18, 20, 28]);
+      if (cfState.matched.every(Boolean)) {
+        cfState.done = true;
+        cfState.winner = cfState.score.host > cfState.score.guest ? 'host' : (cfState.score.guest > cfState.score.host ? 'guest' : 'tie');
+        battlePhase = 'done';
+        broadcastBattleState();
+        updateBattleHud();
+        after(function () { showBattleResult(cfState); }, 700);
+      }
+    } else {
+      cfState.locked = true;
+      updateBattleCards();
+      updateBattleHud();
+      broadcastBattleState();
+      ArcadeAudio.play('miss');
+      after(function () {
+        if (!cfState || cfState.done || mode !== 'battle') return;
+        cfState.flipped = [];
+        cfState.locked = false;
+        cfState.turn = cfState.turn === 'host' ? 'guest' : 'host';
+        updateBattleCards();
+        updateBattleHud();
+        broadcastBattleState();
+        ArcadeAudio.play('tick');
+      }, 1050);
+    }
+  }
+
+  function onCardClickBattle(idx) {
+    if (mode !== 'battle' || battlePhase !== 'playing' || !cfState || cfState.done || cfState.locked) return;
+    if (!session || session.closed) return;
+    if (!session.peerOnline) { ArcadeAudio.play('bump'); return; }
+    if (cfState.turn !== role) {
+      ArcadeAudio.play('bump');
+      ArcadeUI.toast('상대 차례예요! 잠시 기다려 주세요 😊', 1200);
+      return;
+    }
+    if (cfState.matched[idx] || cfState.flipped.indexOf(idx) >= 0) return;
+    if (role === 'host') {
+      applyFlipHost('host', idx);
+    } else {
+      ArcadeAudio.play('flip');
+      ArcadeUI.vibrate(12);
+      session.send('cf:flip', { idx: idx });
+    }
+  }
+
+  function onBattleMessage(msg) {
+    if (!session || session.closed) return;
+    var type = msg.type;
+    var data = msg.data || {};
+    if (role === 'host') {
+      if (type === 'cf:flip') {
+        if (battlePhase === 'playing') applyFlipHost('guest', Number(data.idx));
+      } else if (type === 'cf:rematch') {
+        if (battlePhase === 'done' || battlePhase === 'paused') {
+          closeCurrentModal();
+          startBattle2P(battleFirst === 'host' ? 'guest' : 'host');
+        }
+      }
+      return;
+    }
+    // 게스트
+    if (type === 'cf:start') {
+      clearTimers(); closeCurrentModal();
+      battleResultShown = false;
+      cfState = {
+        deck: (data.deck || []).slice(),
+        matched: new Array((data.deck || []).length).fill(false),
+        flipped: [],
+        turn: data.turn === 'guest' ? 'guest' : 'host',
+        score: { host: 0, guest: 0 },
+        locked: false,
+        done: false,
+        winner: null
+      };
+      battlePhase = 'playing';
+      buildCards(cfState.deck, 4);
+      updateBattleCards();
+      updateBattleHud();
+      candyTipEl.className = 'candy-tip';
+      candyTipEl.textContent = '💡 짝을 맞추면 한 번 더! 틀리면 상대 차례가 돼요!';
+      ArcadeAudio.play('tick');
+    } else if (type === 'cf:state' || type === 'cf:sync') {
+      if (!data.state) return;
+      var prevScore = cfState ? cfState.score.host + cfState.score.guest : 0;
+      var prevLocked = cfState ? cfState.locked : false;
+      var prevFlippedLen = cfState ? cfState.flipped.length : 0;
+      var prevTurn = cfState ? cfState.turn : null;
+      cfState = copyState(data.state);
+      updateBattleCards();
+      updateBattleHud();
+      var newScore = cfState.score.host + cfState.score.guest;
+      if (newScore > prevScore) {
+        ArcadeAudio.play('match');
+        ArcadeUI.vibrate([18, 20, 28]);
+      } else if (cfState.locked && !prevLocked) {
+        ArcadeAudio.play('miss');
+      } else if (cfState.flipped.length === prevFlippedLen + 1 && prevTurn === cfState.turn && cfState.turn !== role) {
+        ArcadeAudio.play('flip');
+      } else if (prevTurn && prevTurn !== cfState.turn) {
+        ArcadeAudio.play('tick');
+      }
+      if (cfState.done) {
+        if (battlePhase !== 'done') battlePhase = 'done';
+        if (!battleResultShown) {
+          after(function () { showBattleResult(cfState); }, 700);
+        }
+      } else if (battlePhase === 'paused') {
+        battlePhase = 'playing';
+      }
+    }
+  }
+
+  function showBattleResult(st) {
+    if (battleResultShown || !st) return;
+    battleResultShown = true;
+    battlePhase = 'done';
+    var winner = st.winner;
+    var didIWin = winner === role;
+    var tie = winner === 'tie';
+    var hostName = role === 'host' ? players.me.name : players.opp.name;
+    var guestName = role === 'guest' ? players.me.name : players.opp.name;
+    var html =
+      '<div class="result-line"><b>' + ArcadeUI.esc(hostName) + ' ' + st.score.host + ' : ' + st.score.guest + ' ' + ArcadeUI.esc(guestName) + '</b></div>' +
+      '<div class="result-line small">🍬 별사탕 ' + (st.matched.filter(Boolean).length / 2) + '쌍 완성!</div>';
+    var buttons = [];
+    if (role === 'host') {
+      buttons.push({ label: '🔁 다시 대결', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { startBattle2P(battleFirst === 'host' ? 'guest' : 'host'); }, 60); } });
+    } else {
+      buttons.push({ label: '🔁 다시 대결 요청', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; if (session) { session.send('cf:rematch', {}); ArcadeUI.toast('다시 대결을 요청했어요! 🍬'); } } });
+    }
+    buttons.push({ label: '🏠 게임 메뉴로', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } });
+    currentModal = ArcadeUI.modal({
+      icon: tie ? '🤝' : (didIWin ? '🏆' : '😢'),
+      title: tie ? '무승부!' : (didIWin ? '별사탕 승리!' : '아쉽게 졌어요!'),
+      subtitle: '2인 실시간 기억력 대결',
+      html: html,
+      buttons: buttons,
+      dismissible: false
+    });
+    if (tie) ArcadeAudio.play('connect');
+    else if (didIWin) { ArcadeAudio.play('win'); ArcadeUI.confetti(42); }
+    else ArcadeAudio.play('lose');
+  }
+
+  /* ----------------------- 초기화 ----------------------- */
+  function init() {
+    menuEl = $('menu'); playEl = $('play');
+    stagePanel = $('stagePanel'); stageGrid = $('stageGrid');
+    lobbyWrap = $('lobbyWrap'); lobbyBox = $('lobbyBox'); playBarEl = $('playBar');
+    soloHud = $('soloHud'); battleHud = $('battleHud');
+    hudStage = $('hudStage'); hudPairs = $('hudPairs'); hudMiss = $('hudMiss'); hudTime = $('hudTime');
+    battleMeCard = $('battleMeCard'); battleOppCard = $('battleOppCard');
+    battleMeName = $('battleMeName'); battleOppName = $('battleOppName');
+    battleMeScore = $('battleMeScore'); battleOppScore = $('battleOppScore'); battleTurn = $('battleTurn');
+    boardEl = $('candyBoard'); candyTipEl = $('candyTip');
+    btnReset = $('btnReset'); btnQuit = $('btnQuit');
+    backLink = $('backLink'); btnStageBack = $('btnStageBack');
+
+    renderStages();
+
+    $('btn1p').addEventListener('click', function () {
+      if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} lobbyCtl = null; }
+      lobbyWrap.classList.add('hidden');
+      stagePanel.classList.remove('hidden');
+      renderStages();
+    });
+    $('btn2p').addEventListener('click', openLobby2P);
+    btnStageBack.addEventListener('click', function () { stagePanel.classList.add('hidden'); });
+    stageGrid.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.candy-stage-btn') : null;
+      if (!b) return;
+      startStage1P(Number(b.getAttribute('data-idx')) || 0);
+    });
+    boardEl.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.card') : null;
+      if (!b) return;
+      var idx = Number(b.getAttribute('data-idx'));
+      if (mode === '1p') onCardClickSolo(idx);
+      else onCardClickBattle(idx);
+    });
+    btnReset.addEventListener('click', function () {
+      if (mode === '1p' && (phase === 'playing' || phase === 'preview')) startStage1P(stageIdx);
+    });
+    btnQuit.addEventListener('click', confirmExit);
+
+    backLink.addEventListener('click', function (e) {
+      if (!playEl.classList.contains('hidden')) { e.preventDefault(); confirmExit(); return; }
+      if (!lobbyWrap.classList.contains('hidden')) {
+        e.preventDefault();
+        if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (err) {} lobbyCtl = null; }
+        lobbyWrap.classList.add('hidden');
+        if (session) { try { session.leave(); } catch (err) {} session = null; }
+      }
+    });
+    window.addEventListener('beforeunload', function () {
+      if (session) { try { session.leave(); } catch (e) {} }
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  window.__cfDebug = {
+    getState: function () {
+      return {
+        mode: mode, phase: phase, stageIdx: stageIdx, previewing: soloPreviewing, locked: soloLock,
+        flipped: soloFlipped.slice(), misses: soloMisses, pairs: soloPairs,
+        matchedCount: soloMatched.filter(function (x) { return !!x; }).length,
+        deck: soloDeck.slice(), battlePhase: battlePhase, battleResultShown: battleResultShown,
+        cf: cfState ? {
+          turn: cfState.turn, score: { host: cfState.score.host, guest: cfState.score.guest },
+          locked: cfState.locked, done: cfState.done, flipped: cfState.flipped.slice(),
+          matched: cfState.matched.slice(), deck: cfState.deck.slice(), winner: cfState.winner
+        } : null
+      };
+    },
+    getSoloPairs: function () {
+      var res = [], seen = {};
+      if (mode === '1p') {
+        for (var i = 0; i < soloDeck.length; i++) {
+          if (soloMatched[i]) continue;
+          if (seen[soloDeck[i]] === undefined) seen[soloDeck[i]] = [];
+          seen[soloDeck[i]].push(i);
+        }
+        Object.keys(seen).forEach(function (k) { if (seen[k].length >= 2) res.push([seen[k][0], seen[k][1]]); });
+      }
+      return res;
+    }
+  };
+})();

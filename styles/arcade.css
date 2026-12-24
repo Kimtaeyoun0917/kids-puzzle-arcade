@@ -1,0 +1,333 @@
+/* 별빛 퍼즐 아케이드 — 런처(홈) 화면 */
+
+body.arcade-launcher { padding-bottom: 24px; }
+
+.arcade-wrap {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: calc(10px + var(--safe-top)) 14px calc(28px + var(--safe-bottom));
+}
+
+.hero {
+  position: relative;
+  padding: 16px 14px 14px;
+  text-align: center;
+}
+
+.hero-top {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -8px;
+}
+
+.hero-refresh {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 2px solid var(--line);
+  background: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.86rem;
+  color: var(--ink);
+  box-shadow: 0 3px 0 rgba(102, 76, 160, 0.14);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hero-refresh:active { transform: translateY(3px); box-shadow: none; }
+
+.hero-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px 0 4px;
+  font-size: clamp(1.9rem, 8.6vw, 2.7rem);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+  color: #fff;
+  text-shadow:
+    0 2px 0 #ff8fc7,
+    0 4px 0 #ff6aa9,
+    0 6px 0 #d94c8b,
+    0 12px 22px rgba(140, 64, 140, 0.35);
+  animation: logoBob 3.6s ease-in-out infinite;
+}
+@keyframes logoBob {
+  0%, 100% { transform: translateY(0) rotate(-0.5deg); }
+  50% { transform: translateY(-4px) rotate(0.5deg); }
+}
+.hero-logo .logo-emoji {
+  font-size: 0.9em;
+  filter: drop-shadow(0 6px 8px rgba(120, 70, 150, 0.25));
+  animation: spinStar 6s linear infinite;
+  display: inline-block;
+}
+@keyframes spinStar { 50% { transform: rotate(12deg) scale(1.12); } }
+
+.hero-sub {
+  margin: 8px auto 0;
+  font-size: clamp(0.92rem, 4vw, 1.05rem);
+  font-weight: 800;
+  color: var(--ink-soft);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.hero-stats {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.hero-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 2px solid #fff;
+  box-shadow: 0 4px 10px rgba(102, 76, 160, 0.12);
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: var(--ink);
+}
+.hero-stat b { color: #d16a00; }
+.hero-stat.star-stat { background: linear-gradient(180deg, #fffbe0, #fff0ad); border-color: #fff6c9; }
+
+.bundled-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px auto 10px;
+  padding: 8px 12px;
+  max-width: 520px;
+  border-radius: 16px;
+  background: #fff7d6;
+  border: 2px dashed #e6c35a;
+  color: #7a5a00;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 4px 8px;
+}
+.section-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.section-head .week-tag {
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.75);
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+
+.game-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 680px) {
+  .game-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* 게임 카드 */
+.game-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #fff;
+  border: 3px solid #fff;
+  box-shadow: 0 7px 0 rgba(102, 76, 160, 0.16), 0 16px 28px rgba(102, 76, 160, 0.18);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  color: var(--ink);
+  isolation: isolate;
+}
+.game-card:active {
+  transform: translateY(5px) scale(0.99);
+  box-shadow: 0 2px 0 rgba(102, 76, 160, 0.16), 0 6px 12px rgba(102, 76, 160, 0.14);
+}
+.game-card:focus-visible { outline: 4px solid #6c5ce7; outline-offset: 3px; }
+
+.game-card-top {
+  position: relative;
+  height: 122px;
+  background:
+    radial-gradient(circle at 18% 26%, rgba(255, 255, 255, 0.5) 0 14px, transparent 15px),
+    radial-gradient(circle at 82% 72%, rgba(255, 255, 255, 0.35) 0 22px, transparent 23px),
+    linear-gradient(135deg, var(--c1, #ffa2d3), var(--c2, #ff64a9));
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  overflow: hidden;
+}
+.game-card-top::after {
+  content: '';
+  position: absolute;
+  right: -30px;
+  bottom: -50px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+}
+.game-icon {
+  width: 86px;
+  height: 86px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3rem;
+  line-height: 1;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.1), 0 12px 20px rgba(70, 40, 110, 0.22);
+  flex-shrink: 0;
+  transform: rotate(-4deg);
+  animation: iconFloat 3s ease-in-out infinite;
+}
+@keyframes iconFloat {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(2deg) translateY(-5px); }
+}
+.game-badges {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+.badge-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff0a6, #ffd94a);
+  color: #7a4d00;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 3px 0 #d9a41a, 0 4px 10px rgba(0, 0, 0, 0.15);
+  animation: badgePulse 1.8s ease-in-out infinite;
+}
+@keyframes badgePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07) rotate(-2deg); }
+}
+.game-badges .chip {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  box-shadow: 0 2px 6px rgba(60, 30, 100, 0.12);
+}
+
+.game-card-body {
+  padding: 13px 16px 10px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.game-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.game-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.game-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+.game-meta .chip { font-size: 0.76rem; padding: 5px 9px; }
+.game-meta .chip-star { background: #fff4c7; color: #8a5c00; }
+
+.game-card-cta {
+  margin: 0 14px 14px;
+  min-height: 50px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--accent, #ff5ea8), var(--c2, #ff64a9));
+  color: #fff;
+  font-weight: 900;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.16);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+}
+.game-card-cta span { transition: transform 0.2s; }
+.game-card:hover .game-card-cta span { transform: translateX(4px); }
+
+/* 스켈레톤 */
+.skeleton-card {
+  height: 286px;
+  border-radius: 28px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.6) 20%, rgba(255, 255, 255, 0.95) 40%, rgba(255, 255, 255, 0.6) 60%);
+  background-size: 220% 100%;
+  animation: shimmer 1.2s linear infinite;
+  border: 3px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 6px 18px rgba(102, 76, 160, 0.1);
+}
+@keyframes shimmer { to { background-position: -220% 0; } }
+
+/* 오류/빈 상태 */
+.state-card {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 26px 18px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow: var(--shadow);
+  border: 2px solid #fff;
+}
+.state-card .state-emoji { font-size: 2.6rem; }
+.state-card h3 { margin: 6px 0 4px; font-size: 1.12rem; }
+.state-card p { margin: 0 0 14px; color: var(--ink-soft); font-size: 0.9rem; line-height: 1.5; word-break: keep-all; }
+
+.arcade-footer {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  line-height: 1.7;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.arcade-footer .heart { color: #ff5ea8; }

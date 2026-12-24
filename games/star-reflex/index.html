@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffe1f0" />
+  <title>⚡ 별빛 찰나 대결 — 별빛 퍼즐 아케이드</title>
+  <link rel="stylesheet" href="../../shared/theme.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sky-bg g-reflex">
+  <div class="page">
+    <header class="topbar">
+      <a class="btn-back" id="backLink" href="../../index.html" data-sfx="tap">◀ 아케이드</a>
+      <div class="top-title">⚡ 별빛 찰나 대결</div>
+      <button class="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+    </header>
+
+    <!-- ================= 메뉴 ================= -->
+    <section id="menu" class="screen">
+      <div class="reflex-hero">
+        <div class="blob pink hero-blob l" aria-hidden="true"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+        <div class="hero-bolt" aria-hidden="true">⚡</div>
+        <div class="blob purple hero-blob r" aria-hidden="true"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+      </div>
+      <h1 class="game-hero-title">별빛 찰나 대결</h1>
+      <p class="tagline">“지금!!” 하고 별이 번쩍일 때<br />가장 먼저 <b>톡!</b> 누르는 사람이 승리!</p>
+
+      <div class="menu-actions">
+        <button class="btn btn-pink btn-xl" id="btn1p" type="button" data-sfx="tap">⭐ 1인 도전 <small>별빛 로봇 Lv.1~10</small></button>
+        <button class="btn btn-blue btn-xl" id="btn2p" type="button" data-sfx="tap">👯 2인 실시간 대결 <small>4자리 코드로 연결</small></button>
+      </div>
+
+      <!-- 1인 단계 선택 -->
+      <div id="levelPanel" class="panel hidden">
+        <h2 class="panel-title">🤖 어떤 별빛 로봇과 대결할까요?</h2>
+        <p class="muted" style="margin:-4px 0 10px">이긴 단계는 별을 모아요! Lv.6부터는 <b>보라색 가짜 신호</b>가 나와요.</p>
+        <div id="levelGrid" class="level-grid"></div>
+        <button class="btn btn-white btn-block" id="btnLevelBack" type="button" data-sfx="tap" style="margin-top:12px">← 처음으로</button>
+      </div>
+
+      <!-- 2인 로비 -->
+      <div id="lobbyWrap" class="panel hidden">
+        <div id="lobbyBox"></div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rule"><span class="rule-num">1</span><div><b>준비...</b> 다음 별이 번쩍이며 <b>지금!!</b> 이 뜨면 화면을 톡!</div></div>
+        <div class="rule"><span class="rule-num">2</span><div>Lv.6부터 나오는 <b>보라색 “아니야! ✖”</b> 가짜 신호엔 누르면 안 돼요!</div></div>
+        <div class="rule"><span class="rule-num">3</span><div><b>3판 2선승제</b>! 너무 빨리 누르면 페인트가 묻어요 🎨</div></div>
+      </div>
+    </section>
+
+    <!-- ================= 플레이 ================= -->
+    <section id="play" class="screen hidden">
+      <div id="playBar"></div>
+
+      <div class="duel-board">
+        <div class="fighter-card me" id="sbMeCard">
+          <div class="blob pink sb-blob" id="sbMeBlob" aria-hidden="true"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+          <div class="fname" id="sbMeName">연아</div>
+          <div class="fscore" id="sbMeScore">0</div>
+        </div>
+        <div class="round-center">
+          <div class="round-label" id="roundLabel">3판 2선승</div>
+          <div class="round-dots" id="roundDots"></div>
+          <div class="vs-badge">VS</div>
+        </div>
+        <div class="fighter-card opp" id="sbOppCard">
+          <div class="blob purple sb-blob" id="sbOppBlob" aria-hidden="true"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+          <div class="fname" id="sbOppName">별빛 로봇</div>
+          <div class="fscore" id="sbOppScore">0</div>
+        </div>
+      </div>
+
+      <div id="arena" class="arena phase-idle" role="button" tabindex="0" aria-label="지금 신호가 뜨면 화면을 톡 누르세요">
+        <div class="arena-stars" aria-hidden="true"></div>
+        <div class="arena-burst" aria-hidden="true"></div>
+        <div class="arena-fighters" aria-hidden="true">
+          <div class="blob pink arena-me" id="arenaMe"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+          <div class="blob purple arena-opp" id="arenaOpp"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+        </div>
+        <div class="arena-center">
+          <div class="arena-msg" id="arenaMsg">준비...</div>
+          <div class="arena-sub" id="arenaSub">화면을 톡! 치면 돼요</div>
+        </div>
+        <div class="tap-strip" id="tapStrip">👆 화면 아무 데나 톡!</div>
+      </div>
+
+      <div class="play-bottom">
+        <span class="hud-pill" id="tipPill">💡 별이 번쩍일 때 가장 먼저 톡!</span>
+        <button class="btn btn-ghost btn-sm" id="btnQuitPlay" type="button" data-sfx="tap">← 그만두기</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../shared/config.js"></script>
+  <script src="../../shared/audio.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="../../shared/ui.js"></script>
+  <script src="../../shared/multiplayer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffd1ea" />
+  <meta name="description" content="연아 & 연우를 위한 매주 자라는 퍼즐 게임 아케이드 — 별빛 퍼즐 아케이드" />
+  <title>별빛 퍼즐 아케이드</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="stylesheet" href="shared/theme.css" />
+  <link rel="stylesheet" href="styles/arcade.css" />
+</head>
+<body class="sky-bg arcade-launcher">
+  <div class="arcade-wrap">
+    <header class="hero">
+      <div class="hero-top">
+        <button class="hero-refresh" id="refreshBtn" type="button" data-sfx="tap" aria-label="게임 목록 새로고침">🔄 최신 확인</button>
+        <button class="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+      </div>
+      <div class="hero-logo"><span class="logo-emoji">🌟</span> 별빛 퍼즐 아케이드</div>
+      <p class="hero-sub" id="heroSub">연아 &amp; 연우의 매주 자라는 미니게임 놀이터 🎮</p>
+      <div class="hero-stats" id="heroStats">
+        <span class="hero-stat star-stat">🌟 모은 별 <b id="totalStars">0</b> / <span id="maxStars">-</span></span>
+        <span class="hero-stat">🎮 게임 <b id="gameCount">-</b>종</span>
+        <span class="hero-stat">📅 <span id="updatedAt">불러오는 중...</span></span>
+      </div>
+    </header>
+
+    <div class="bundled-banner hidden" id="bundledBanner">
+      📦 내장된 게임으로 실행 중이에요. 인터넷에 연결되면 새 게임이 자동으로 나타나요!
+    </div>
+
+    <div class="section-head">
+      <h2>🎮 오늘은 뭐 하고 놀까?</h2>
+      <span class="week-tag" id="weekTag">불러오는 중...</span>
+    </div>
+
+    <main id="gameGrid" class="game-grid" aria-live="polite" aria-busy="true">
+      <div class="skeleton-card" aria-hidden="true"></div>
+      <div class="skeleton-card" aria-hidden="true"></div>
+      <div class="skeleton-card" aria-hidden="true"></div>
+      <div class="skeleton-card" aria-hidden="true"></div>
+    </main>
+
+    <footer class="arcade-footer">
+      새 게임은 여기에 자동으로 추가돼요 · 앱을 다시 설치하지 않아도 최신 게임이 나타나요!<br />
+      <span class="heart">♥</span> 연아 &amp; 연우를 위해 만든 <b>별빛 퍼즐 아케이드</b> v1.0.0
+    </footer>
+  </div>
+
+  <script src="shared/config.js"></script>
+  <script src="shared/audio.js"></script>
+  <script src="shared/storage.js"></script>
+  <script src="shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var grid = document.getElementById('gameGrid');
+      var totalStarsEl = document.getElementById('totalStars');
+      var maxStarsEl = document.getElementById('maxStars');
+      var gameCountEl = document.getElementById('gameCount');
+      var updatedAtEl = document.getElementById('updatedAt');
+      var weekTagEl = document.getElementById('weekTag');
+      var heroSubEl = document.getElementById('heroSub');
+      var refreshBtn = document.getElementById('refreshBtn');
+      var manifest = null;
+
+      function esc(s) { return ArcadeUI.esc(s); }
+
+      function playersIcon(p) {
+        if (/협동/.test(p)) return '🤝';
+        if (/대결/.test(p)) return '⚔️';
+        return '👤';
+      }
+
+      function formatDate(d) {
+        if (!d) return '업데이트 정보 없음';
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d));
+        if (!m) return String(d) + ' 업데이트';
+        return Number(m[2]) + '월 ' + Number(m[3]) + '일 업데이트';
+      }
+
+      function showSkeletons() {
+        grid.setAttribute('aria-busy', 'true');
+        grid.innerHTML = '';
+        for (var i = 0; i < 4; i++) {
+          var sk = document.createElement('div');
+          sk.className = 'skeleton-card';
+          sk.setAttribute('aria-hidden', 'true');
+          grid.appendChild(sk);
+        }
+      }
+
+      function showError(message) {
+        grid.setAttribute('aria-busy', 'false');
+        grid.innerHTML =
+          '<div class="state-card">' +
+            '<div class="state-emoji">🛰️</div>' +
+            '<h3>게임 목록을 불러오지 못했어요</h3>' +
+            '<p>' + esc(message || '인터넷 연결을 확인한 뒤 다시 시도해 주세요.') + '</p>' +
+            '<button class="btn btn-pink" id="retryBtn" type="button" data-sfx="tap">🔄 다시 불러오기</button>' +
+          '</div>';
+        var retry = document.getElementById('retryBtn');
+        if (retry) retry.addEventListener('click', function () { loadManifest(); });
+      }
+
+      function recordFor(gameId) {
+        try {
+          var p = ArcadeStorage.getStarsMap(gameId);
+          var earned = 0;
+          Object.keys(p).forEach(function (k) { earned += Number(p[k] || 0); });
+          return earned;
+        } catch (e) { return 0; }
+      }
+
+      function renderCards(data) {
+        var games = (data && data.games) || [];
+        grid.setAttribute('aria-busy', 'false');
+        grid.innerHTML = '';
+
+        if (!games.length) {
+          grid.innerHTML =
+            '<div class="state-card">' +
+              '<div class="state-emoji">🎁</div>' +
+              '<h3>아직 게임을 준비 중이에요!</h3>' +
+              '<p>곧 첫 번째 미니게임이 여기에 나타날 거예요.</p>' +
+            '</div>';
+          return;
+        }
+
+        var totalEarned = 0;
+        var totalMax = 0;
+
+        games.forEach(function (g, idx) {
+          var earned = recordFor(g.id);
+          var max = Number(g.starsMax) || ((Number(g.stages) || 0) * 3) || 0;
+          totalEarned += Math.min(earned, max || earned);
+          totalMax += max;
+
+          var theme = Array.isArray(g.theme) && g.theme.length >= 2 ? g.theme : ['#ffa2d3', '#ff64a9'];
+          var accent = g.accent || theme[1];
+
+          var card = document.createElement('a');
+          card.className = 'game-card pop-in';
+          card.href = g.path || '#';
+          card.setAttribute('data-game-id', g.id || '');
+          card.setAttribute('data-sfx', 'tap');
+          card.style.setProperty('--c1', theme[0]);
+          card.style.setProperty('--c2', theme[1]);
+          card.style.setProperty('--accent', accent);
+          card.style.animationDelay = (idx * 0.06) + 's';
+
+          var badgeHtml = g.badge ? '<span class="badge-new">' + esc(g.badge) + '</span>' : '';
+          var starChip = max ? '<span class="chip chip-star">🌟 ' + earned + ' / ' + max + '</span>' : '';
+          var stagesLabel = g.stagesLabel || ((g.stages ? g.stages + '스테이지' : ''));
+
+          card.innerHTML =
+            '<div class="game-card-top">' +
+              '<div class="game-icon" aria-hidden="true">' + esc(g.icon || '🎮') + '</div>' +
+              '<div class="game-badges">' + badgeHtml +
+                '<span class="chip">' + playersIcon(g.players || '') + ' ' + esc(g.players || '1인') + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="game-card-body">' +
+              '<h2 class="game-title">' + esc(g.title || '이름 없는 게임') + '</h2>' +
+              '<p class="game-sub">' + esc(g.subtitle || '') + '</p>' +
+              '<div class="game-meta">' +
+                '<span class="chip chip-purple">🎯 ' + esc(stagesLabel) + '</span>' +
+                starChip +
+              '</div>' +
+            '</div>' +
+            '<div class="game-card-cta">놀러 가기 <span>▶</span></div>';
+
+          grid.appendChild(card);
+        });
+
+        totalStarsEl.textContent = String(totalEarned);
+        maxStarsEl.textContent = String(totalMax);
+        gameCountEl.textContent = String(games.length);
+        updatedAtEl.textContent = formatDate(data.updatedAt);
+        weekTagEl.textContent = data.weekLabel || formatDate(data.updatedAt);
+        if (data.arcade && data.arcade.subtitle) heroSubEl.textContent = data.arcade.subtitle;
+      }
+
+      function loadManifest() {
+        showSkeletons();
+        var url = 'games/manifest.json?v=' + Date.now();
+        fetch(url, { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (!data || !Array.isArray(data.games)) throw new Error('잘못된 목록 형식');
+            manifest = data;
+            renderCards(data);
+          })
+          .catch(function (err) {
+            showError('게임 목록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+            console.error('manifest load failed:', err);
+          });
+      }
+
+      refreshBtn.addEventListener('click', function () {
+        loadManifest();
+        ArcadeUI.toast('최신 게임 목록을 확인했어요! ✨', 1600);
+      });
+
+      // APK 내장 모드(오프라인/호스팅 전) 안내
+      try {
+        if (window.ArcadeBridge && typeof window.ArcadeBridge.isBundledMode === 'function' && window.ArcadeBridge.isBundledMode()) {
+          document.getElementById('bundledBanner').classList.remove('hidden');
+        }
+      } catch (e) {}
+
+      // 브라우저 뒤로가기 등으로 돌아왔을 때 별점 갱신
+      window.addEventListener('pageshow', function () {
+        if (manifest) renderCards(manifest);
+      });
+
+      loadManifest();
+    })();
+  </script>
+</body>
+</html>

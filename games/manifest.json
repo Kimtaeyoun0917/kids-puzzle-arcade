@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "updatedAt": "2026-12-24",
+  "weekLabel": "2026년 12월 4주차",
+  "arcade": {
+    "title": "별빛 퍼즐 아케이드",
+    "subtitle": "연아 & 연우의 매주 자라는 미니게임 놀이터"
+  },
+  "games": [
+    {
+      "id": "star-reflex",
+      "title": "별빛 찰나 대결",
+      "subtitle": "\"지금!\" 별이 번쩍일 때 가장 먼저 톡!",
+      "icon": "⚡",
+      "badge": "NEW",
+      "players": "1~2인 대결",
+      "path": "games/star-reflex/index.html",
+      "stages": 10,
+      "stagesLabel": "AI Lv.1~10 · 3판 2선승",
+      "weekAdded": "2026-12-24",
+      "theme": ["#ffa2d3", "#ff64a9"],
+      "accent": "#ff5ea8",
+      "starsMax": 30
+    },
+    {
+      "id": "push-push",
+      "title": "푸시푸시! 창고 퍼즐",
+      "subtitle": "상자를 밀어 별칸에 쏙! 둘이서 별 스위치도 함께!",
+      "icon": "📦",
+      "badge": "NEW",
+      "players": "1~2인 협동",
+      "path": "games/push-push/index.html",
+      "stages": 10,
+      "stagesLabel": "1인 10스테이지 · 2인 협동 5스테이지",
+      "weekAdded": "2026-12-24",
+      "theme": ["#ffe184", "#ffb13f"],
+      "accent": "#ff9b2e",
+      "starsMax": 30
+    },
+    {
+      "id": "pipe-connect",
+      "title": "길 잇기 파이프",
+      "subtitle": "파이프를 돌려 💧물길을 반짝🌈 별빛까지 이어요!",
+      "icon": "💧",
+      "badge": "NEW",
+      "players": "1~2인 대결",
+      "path": "games/pipe-connect/index.html",
+      "stages": 10,
+      "stagesLabel": "10스테이지 · 실시간 레이스",
+      "weekAdded": "2026-12-24",
+      "theme": ["#8be6ff", "#4b9cff"],
+      "accent": "#3b8dff",
+      "starsMax": 30
+    },
+    {
+      "id": "candy-flip",
+      "title": "냠냠 별사탕 뒤집기",
+      "subtitle": "같은 별사탕 두 장을 찾아 냠냠! 기억력 대결!",
+      "icon": "🍬",
+      "badge": "NEW",
+      "players": "1~2인 대결",
+      "path": "games/candy-flip/index.html",
+      "stages": 8,
+      "stagesLabel": "8스테이지 (4×2 → 4×5)",
+      "weekAdded": "2026-12-24",
+      "theme": ["#ceb9ff", "#9a78f5"],
+      "accent": "#8a63f2",
+      "starsMax": 24
+    }
+  ]
+}

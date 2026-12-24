@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#fff0cf" />
+  <title>📦 푸시푸시! 창고 퍼즐 — 별빛 퍼즐 아케이드</title>
+  <link rel="stylesheet" href="../../shared/theme.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sky-bg g-push">
+  <div class="page">
+    <header class="topbar">
+      <a class="btn-back" id="backLink" href="../../index.html" data-sfx="tap">◀ 아케이드</a>
+      <div class="top-title">📦 푸시푸시! 창고 퍼즐</div>
+      <button class="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+    </header>
+
+    <!-- ================= 메뉴 ================= -->
+    <section id="menu" class="screen">
+      <div class="push-hero" aria-hidden="true">
+        <div class="crate c1">📦</div>
+        <div class="blob pink hero-blob"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+        <div class="hero-star">⭐</div>
+        <div class="blob blue hero-blob"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>
+        <div class="crate c2">📦</div>
+      </div>
+      <h1 class="game-hero-title">푸시푸시! 창고 퍼즐</h1>
+      <p class="tagline">상자를 밀어 반짝이는 <b>별칸(⭐)</b>에 쏙!<br />둘이서 <b>별 스위치</b>를 동시에 밟으면 <b>별문</b>이 열려요!</p>
+
+      <div class="menu-actions">
+        <button class="btn btn-yellow btn-xl" id="btn1p" type="button" data-sfx="tap">🧩 1인 퍼즐 <small>10스테이지 · 되돌리기 · 별점</small></button>
+        <button class="btn btn-blue btn-xl" id="btn2p" type="button" data-sfx="tap">🤝 2인 실시간 협동 <small>별 스위치 5스테이지</small></button>
+      </div>
+
+      <div id="stagePanel" class="panel hidden">
+        <h2 class="panel-title">🗺 스테이지 고르기</h2>
+        <div id="stageGrid" class="stage-grid"></div>
+        <button class="btn btn-white btn-block" id="btnStageBack" type="button" data-sfx="tap" style="margin-top:12px">← 처음으로</button>
+      </div>
+
+      <div id="lobbyWrap" class="panel hidden">
+        <div class="coop-intro">
+          <div class="coop-intro-title">🤝 2인 협동은 이렇게!</div>
+          <ul>
+            <li>각자 자기 폰에서 <b>자기 캐릭터</b>를 움직여요.</li>
+            <li>두 사람이 <b>두 별 스위치를 동시에</b> 밟으면 <b>별문</b>이 열려요!</li>
+            <li>상자를 모두 별칸에 넣고, 둘 다 <b>출구(🌈)</b>로 들어가면 클리어!</li>
+          </ul>
+        </div>
+        <div id="lobbyBox"></div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rule"><span class="rule-num">1</span><div>상자를 밀어서 <b>별칸(⭐)</b> 위에 올려놓으면 돼요. 밀기만 되고 당기지는 못해요!</div></div>
+        <div class="rule"><span class="rule-num">2</span><div>실수했을 땐 <b>↩ 되돌리기</b>! 몇 번이든 되돌릴 수 있어요.</div></div>
+        <div class="rule"><span class="rule-num">3</span><div><b>2인 협동</b>에선 두 별 스위치를 <b>동시에</b> 밟아야 별문이 열려요!</div></div>
+      </div>
+    </section>
+
+    <!-- ================= 플레이 ================= -->
+    <section id="play" class="screen hidden">
+      <div id="playBar"></div>
+
+      <div class="push-hud">
+        <div class="hud-line">
+          <span class="hud-pill stage-pill" id="hudStage">스테이지 1/10</span>
+          <span class="hud-pill" id="hudMoves">이동 0</span>
+          <span class="hud-pill" id="hudGoal">상자 0/1</span>
+        </div>
+        <div class="hud-line coop-line hidden" id="coopLine">
+          <span class="hud-pill sw-pill" id="hudSwitches">⭐ · ⭐</span>
+          <span class="hud-pill" id="hudGate">🔒 별문 닫힘</span>
+        </div>
+      </div>
+
+      <div class="stage-name" id="stageName">첫 번째 상자</div>
+
+      <div class="board-wrap" id="boardWrap">
+        <div class="board" id="board" aria-label="퍼즐 판">
+          <div class="cells" id="cells"></div>
+          <div class="entities" id="entities"></div>
+        </div>
+      </div>
+
+      <div class="push-tip" id="pushTip">💡 상자를 밀어 별칸(⭐)에 넣어요!</div>
+
+      <div class="controls">
+        <div class="dpad" role="group" aria-label="이동 방향">
+          <button class="dpad-btn up" data-dir="up" type="button" aria-label="위로 이동">▲</button>
+          <button class="dpad-btn left" data-dir="left" type="button" aria-label="왼쪽으로 이동">◀</button>
+          <span class="center-dot" aria-hidden="true">💫</span>
+          <button class="dpad-btn down" data-dir="down" type="button" aria-label="아래로 이동">▼</button>
+          <button class="dpad-btn right" data-dir="right" type="button" aria-label="오른쪽으로 이동">▶</button>
+        </div>
+        <div class="action-col">
+          <button class="btn btn-white btn-action" id="btnUndo" type="button" data-sfx="tap">↩ 되돌리기</button>
+          <button class="btn btn-white btn-action" id="btnRestart" type="button" data-sfx="tap">🔄 다시 하기</button>
+          <button class="btn btn-ghost btn-action" id="btnQuit" type="button" data-sfx="tap">← 그만두기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../shared/config.js"></script>
+  <script src="../../shared/audio.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="../../shared/ui.js"></script>
+  <script src="../../shared/multiplayer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

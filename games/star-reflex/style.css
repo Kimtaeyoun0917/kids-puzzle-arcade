@@ -1,0 +1,406 @@
+/* ⚡ 별빛 찰나 대결 */
+
+.g-reflex .page { max-width: 520px; }
+
+.reflex-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 8px 0 4px;
+}
+.hero-blob { --bw: 96px; }
+.hero-blob.l { animation: blobBob 1.8s ease-in-out infinite; }
+.hero-blob.r { animation: blobBob 1.8s ease-in-out 0.45s infinite; }
+@keyframes blobBob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-7px) rotate(2deg); }
+}
+.hero-bolt {
+  font-size: 2.6rem;
+  filter: drop-shadow(0 0 12px rgba(255, 217, 74, 0.9));
+  animation: boltZap 1.6s ease-in-out infinite;
+}
+@keyframes boltZap {
+  0%, 100% { transform: scale(1) rotate(-6deg); }
+  45% { transform: scale(1.18) rotate(6deg); }
+  55% { transform: scale(0.96) rotate(-3deg); }
+}
+
+.game-hero-title {
+  margin: 6px 0 4px;
+  text-align: center;
+  font-size: clamp(1.75rem, 8vw, 2.3rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-shadow: 0 2px 0 #ff8fc7, 0 4px 0 #ff5ea8, 0 6px 0 #d94c8b, 0 10px 18px rgba(120, 50, 120, 0.35);
+}
+.tagline {
+  margin: 8px 0 16px;
+  text-align: center;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.tagline b { color: var(--pink-d); font-size: 1.1em; }
+
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.menu-actions .btn { flex-direction: column; gap: 2px; }
+.menu-actions .btn small {
+  font-size: 0.74rem;
+  font-weight: 800;
+  opacity: 0.9;
+}
+
+/* 1인 단계 그리드 */
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.level-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 11px 8px 9px;
+  border-radius: 20px;
+  border: 3px solid #fff;
+  background: linear-gradient(180deg, #fff, #f7f0ff);
+  box-shadow: 0 4px 0 rgba(102, 76, 160, 0.16), 0 8px 14px rgba(102, 76, 160, 0.1);
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink);
+  transition: transform 0.08s ease;
+}
+.level-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(102, 76, 160, 0.16); }
+.level-btn.hard {
+  background: linear-gradient(180deg, #fff, #efe7ff);
+  border-color: #fff;
+}
+.level-btn .lv-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 1.02rem;
+  font-weight: 900;
+}
+.level-btn .lv-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff8ec2, #ff5ea8);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.14);
+}
+.level-btn.hard .lv-num { background: linear-gradient(180deg, #b9a1ff, #8a63f2); }
+.level-btn .lv-name { font-size: 0.78rem; font-weight: 800; color: var(--ink-soft); }
+.level-btn .lv-stars { font-size: 0.92rem; line-height: 1.1; }
+.level-btn .lv-best { font-size: 0.68rem; font-weight: 800; color: var(--ink-faint); }
+.level-btn .fake-tag {
+  position: absolute; top: -7px; right: 6px;
+  background: #7d5fe0; color: #fff;
+  font-size: 0.62rem; font-weight: 900;
+  padding: 2px 6px; border-radius: 999px;
+  box-shadow: 0 2px 0 #5c40b8;
+}
+
+/* 규칙 카드 */
+.rules-card {
+  margin-top: 18px;
+  padding: 13px 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 12px rgba(102, 76, 160, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rule {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.rule b { color: var(--ink); }
+.rule-num {
+  flex-shrink: 0;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe36e, #ffd23f);
+  color: #6b4a00;
+  font-weight: 900;
+  font-size: 0.78rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 0 #d9a41a;
+}
+
+/* ---------- 플레이 화면 ---------- */
+.duel-board {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.fighter-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px 7px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 10px rgba(102, 76, 160, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.fighter-card.me { border-bottom: 4px solid var(--pink); }
+.fighter-card.opp { border-bottom: 4px solid var(--blue); }
+.fighter-card.leading { transform: translateY(-3px); box-shadow: 0 6px 0 rgba(255, 201, 60, 0.8), 0 10px 16px rgba(102, 76, 160, 0.16); }
+.sb-blob { --bw: 46px; }
+.fname {
+  font-size: 0.84rem;
+  font-weight: 900;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fscore {
+  font-size: 1.55rem;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--ink);
+}
+.round-center {
+  flex-shrink: 0;
+  width: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.round-label {
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.round-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 0.72rem;
+  letter-spacing: 1px;
+  font-weight: 900;
+  color: var(--pink-d);
+  min-height: 16px;
+}
+.round-dots .sep { color: var(--ink-faint); }
+.round-dots .opp { color: var(--blue-d); }
+.vs-badge {
+  font-size: 0.74rem;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe36e, #ffd23f);
+  color: #6b4a00;
+  box-shadow: 0 2px 0 #d9a41a;
+}
+
+/* 아레나(큰 터치 영역) */
+.arena {
+  position: relative;
+  height: clamp(350px, 49dvh, 455px);
+  border-radius: 34px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #2b2f76 0%, #47358a 48%, #834c9e 100%);
+  box-shadow: inset 0 6px 0 rgba(255, 255, 255, 0.16), 0 9px 0 rgba(80, 50, 140, 0.26), 0 18px 30px rgba(80, 50, 140, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.arena:focus-visible { box-shadow: 0 0 0 4px #6c5ce7, 0 9px 0 rgba(80, 50, 140, 0.26); }
+.arena.phase-go {
+  background: radial-gradient(circle at 50% 44%, #fffbe0 0%, #ffe36e 28%, #ff96c8 60%, #8d6af2 100%);
+  animation: arenaPulse 0.4s ease;
+}
+@keyframes arenaPulse {
+  0% { transform: scale(0.985); }
+  55% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+.arena.phase-fake {
+  background: radial-gradient(circle at 50% 44%, #f0e8ff 0%, #b59eff 30%, #7a5bd8 65%, #3f2b8a 100%);
+  animation: fakeShake 0.38s ease;
+}
+@keyframes fakeShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px) rotate(-0.4deg); }
+  75% { transform: translateX(5px) rotate(0.4deg); }
+}
+.arena.phase-result-win { background: radial-gradient(circle at 50% 44%, #fffde8 0%, #ffe36e 32%, #ffa8d4 68%, #9a7cf5 100%); }
+.arena.phase-result-lose { background: linear-gradient(180deg, #3a3f80 0%, #55428f 55%, #74558f 100%); }
+
+.arena-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 2px, transparent 2.6px),
+    radial-gradient(circle, rgba(255, 244, 170, 0.9) 0 2.5px, transparent 3px),
+    radial-gradient(circle, rgba(255, 180, 225, 0.75) 0 1.8px, transparent 2.4px);
+  background-size: 84px 84px, 132px 132px, 108px 108px;
+  background-position: 10px 18px, 44px 60px, 70px 12px;
+  opacity: 0.7;
+  animation: starDrift 8s linear infinite;
+}
+@keyframes starDrift { to { background-position: 10px -66px, 44px -72px, 70px -96px; } }
+
+.arena-burst {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.3);
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.85) 0deg 10deg, rgba(255, 240, 150, 0) 10deg 20deg);
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.arena.phase-go .arena-burst {
+  opacity: 0.95;
+  animation: burstSpin 5s linear infinite, burstPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes burstSpin { to { transform: rotate(360deg) scale(1); } }
+@keyframes burstPop { 0% { transform: scale(0.25) rotate(0deg); } 100% { transform: scale(1) rotate(24deg); } }
+.arena.phase-fake .arena-burst {
+  opacity: 0.55;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.8) 0 18%, rgba(190, 160, 255, 0.7) 20% 42%, transparent 45%);
+  transform: scale(0.8);
+}
+
+.arena-fighters {
+  position: absolute;
+  left: 16px; right: 16px; bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 1;
+}
+.arena-me, .arena-opp { --bw: 62px; opacity: 0.95; }
+.arena.phase-waiting .arena-me, .arena.phase-fake .arena-me { animation: readyBob 0.9s ease-in-out infinite; }
+.arena.phase-waiting .arena-opp, .arena.phase-fake .arena-opp { animation: readyBob 0.9s ease-in-out 0.4s infinite; }
+@keyframes readyBob { 50% { transform: translateY(-6px) scale(1.04, 0.97); } }
+.arena.phase-go .arena-me, .arena.phase-go .arena-opp { animation: jumpUp 0.5s ease; }
+@keyframes jumpUp { 40% { transform: translateY(-24px) scale(1.08); } }
+.arena.phase-result-win .arena-me, .arena.phase-result-lose .arena-opp { animation: happyJump 0.55s ease infinite alternate; }
+.arena.phase-result-win .arena-opp, .arena.phase-result-lose .arena-me { transform: rotate(12deg) scale(0.9); opacity: 0.6; }
+@keyframes happyJump { to { transform: translateY(-16px) rotate(-4deg); } }
+
+.arena-center {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 0 16px 34px;
+  pointer-events: none;
+}
+.arena-msg {
+  font-size: clamp(2.3rem, 12vw, 3.4rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: #fff;
+  text-shadow: 0 3px 0 rgba(60, 30, 110, 0.55), 0 8px 20px rgba(0, 0, 0, 0.3);
+  word-break: keep-all;
+}
+.arena.phase-waiting .arena-msg { animation: readyPulse 1s ease-in-out infinite; color: #f3ecff; }
+@keyframes readyPulse { 0%, 100% { opacity: 0.72; transform: scale(0.97); } 50% { opacity: 1; transform: scale(1.04); } }
+.arena.phase-go .arena-msg {
+  font-size: clamp(3.2rem, 18vw, 4.8rem);
+  color: #fff;
+  text-shadow: 0 3px 0 #ff5ea8, 0 6px 0 #d94c8b, 0 0 26px rgba(255, 255, 255, 0.9), 0 14px 28px rgba(120, 40, 80, 0.4);
+  animation: goPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes goPop {
+  0% { transform: scale(0.35) rotate(-8deg); opacity: 0; }
+  70% { transform: scale(1.16) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+.arena.phase-fake .arena-msg {
+  color: #fff;
+  text-shadow: 0 3px 0 #5b3fb8, 0 6px 0 #3f2b8a, 0 0 20px rgba(200, 180, 255, 0.9);
+  animation: fakePop 0.26s ease both;
+}
+@keyframes fakePop { 0% { transform: scale(0.7) rotate(-6deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.arena.phase-result-win .arena-msg { color: #fff; text-shadow: 0 3px 0 #ff5ea8, 0 6px 0 #d94c8b, 0 10px 22px rgba(120, 40, 80, 0.35); }
+.arena.phase-result-lose .arena-msg { color: #f0e8ff; }
+
+.arena-sub {
+  margin-top: 8px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #fff;
+  opacity: 0.92;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.arena.phase-go .arena-sub { color: #5a2a50; opacity: 1; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); }
+.arena.phase-fake .arena-sub { color: #fff; }
+.tap-strip {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 900;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.arena.phase-go .tap-strip { display: none; }
+.arena.phase-result-win .tap-strip, .arena.phase-result-lose .tap-strip { display: none; }
+
+.play-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.play-bottom .hud-pill { flex: 1 1 auto; white-space: normal; line-height: 1.35; font-size: 0.8rem; }

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f0e6ff" />
+  <title>🍬 냠냠 별사탕 뒤집기 — 별빛 퍼즐 아케이드</title>
+  <link rel="stylesheet" href="../../shared/theme.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sky-bg g-candy">
+  <div class="page">
+    <header class="topbar">
+      <a class="btn-back" id="backLink" href="../../index.html" data-sfx="tap">◀ 아케이드</a>
+      <div class="top-title">🍬 냠냠 별사탕 뒤집기</div>
+      <button class="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+    </header>
+
+    <!-- ================= 메뉴 ================= -->
+    <section id="menu" class="screen">
+      <div class="candy-hero" aria-hidden="true">
+        <span class="ch-candy c1">🍭</span>
+        <span class="ch-candy c2">🍬</span>
+        <span class="ch-candy c3">🧁</span>
+        <span class="ch-candy c4">🍓</span>
+      </div>
+      <h1 class="game-hero-title">냠냠 별사탕 뒤집기</h1>
+      <p class="tagline">같은 별사탕 <b>두 장</b>을 찾아 냠냠!<br />카드를 외워서 짝을 맞추는 기억력 대결!</p>
+
+      <div class="menu-actions">
+        <button class="btn btn-purple btn-xl" id="btn1p" type="button" data-sfx="tap">🍬 1인 퍼즐 <small>8스테이지 (4×2 → 4×5)</small></button>
+        <button class="btn btn-pink btn-xl" id="btn2p" type="button" data-sfx="tap">⚔️ 2인 실시간 대결 <small>번갈아 뒤집기 · 점수 대결</small></button>
+      </div>
+
+      <div id="stagePanel" class="panel hidden">
+        <h2 class="panel-title">🗺 스테이지 고르기</h2>
+        <div id="stageGrid" class="candy-stage-grid"></div>
+        <button class="btn btn-white btn-block" id="btnStageBack" type="button" data-sfx="tap" style="margin-top:12px">← 처음으로</button>
+      </div>
+
+      <div id="lobbyWrap" class="panel hidden">
+        <div class="battle-intro">
+          <div class="battle-intro-title">⚔️ 2인 기억력 대결은 이렇게!</div>
+          <ul>
+            <li>4×4 별사탕 판에서 <b>번갈아</b> 카드를 두 장씩 뒤집어요.</li>
+            <li>짝을 맞추면 <b>+1점</b>! 한 번 더 뒤집을 수 있어요.</li>
+            <li>틀리면 상대에게 차례가 넘어가요. 모든 짝을 찾으면 <b>점수가 높은 사람 승리!</b></li>
+          </ul>
+        </div>
+        <div id="lobbyBox"></div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rule"><span class="rule-num">1</span><div>시작하면 모든 카드가 잠깐 보여요. <b>기억해 두세요!</b></div></div>
+        <div class="rule"><span class="rule-num">2</span><div>카드를 톡 눌러 두 장을 뒤집어요. 같은 사탕이면 <b>짝 성공!</b></div></div>
+        <div class="rule"><span class="rule-num">3</span><div>실수가 적을수록 <b>별이 반짝반짝!</b> ⭐⭐⭐</div></div>
+      </div>
+    </section>
+
+    <!-- ================= 플레이 ================= -->
+    <section id="play" class="screen hidden">
+      <div id="playBar"></div>
+
+      <div class="candy-hud">
+        <div class="hud-line solo-line" id="soloHud">
+          <span class="hud-pill stage-pill" id="hudStage">스테이지 1/8 · 첫 별사탕</span>
+          <span class="hud-pill" id="hudPairs">찾은 짝 0/4</span>
+          <span class="hud-pill" id="hudMiss">실수 0</span>
+          <span class="hud-pill" id="hudTime">⏱ 0:00</span>
+        </div>
+        <div class="battle-hud hidden" id="battleHud">
+          <div class="battle-players">
+            <div class="battle-player me" id="battleMeCard">
+              <span class="bp-name" id="battleMeName">연아</span>
+              <span class="bp-score" id="battleMeScore">0</span>
+            </div>
+            <span class="battle-vs">VS</span>
+            <div class="battle-player opp" id="battleOppCard">
+              <span class="bp-name" id="battleOppName">연우</span>
+              <span class="bp-score" id="battleOppScore">0</span>
+            </div>
+          </div>
+          <div class="battle-turn" id="battleTurn">🌸 연아 차례!</div>
+        </div>
+      </div>
+
+      <div id="candyBoard" class="candy-board" aria-label="별사탕 카드 판"></div>
+
+      <div class="candy-tip" id="candyTip">💡 카드를 톡 눌러 두 장을 뒤집어요!</div>
+
+      <div class="candy-controls">
+        <button class="btn btn-white btn-sm" id="btnReset" type="button" data-sfx="tap">🔄 다시 섞기</button>
+        <button class="btn btn-ghost btn-sm" id="btnQuit" type="button" data-sfx="tap">← 그만두기</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../shared/config.js"></script>
+  <script src="../../shared/audio.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="../../shared/ui.js"></script>
+  <script src="../../shared/multiplayer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
