@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "updatedAt": "2026-12-24",
   "weekLabel": "2026년 12월 4주차",
   "arcade": {
@@ -8,6 +8,21 @@
     "subtitle": "연아 & 연우의 매주 자라는 미니게임 놀이터"
   },
   "games": [
+    {
+      "id": "moving-puzzle",
+      "title": "움직이는 동물·캐릭터 퍼즐",
+      "subtitle": "\"먹고 깜빡이고 춤추는 살아 있는 그림을 조각조각 맞춰요!\"",
+      "icon": "🧩",
+      "badge": "NEW",
+      "players": "1~2인 대결",
+      "path": "games/moving-puzzle/index.html",
+      "stages": 8,
+      "stagesLabel": "8스테이지 (2×2 → 4×4) · 2인 레이스",
+      "weekAdded": "2026-12-24",
+      "theme": ["#a8e8ff", "#ff9fd6"],
+      "accent": "#ff7cc0",
+      "starsMax": 24
+    },
     {
       "id": "star-reflex",
       "title": "별빛 찰나 대결",
