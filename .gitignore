@@ -1,0 +1,6 @@
+# 웹 호스팅(GitHub Pages/Netlify)에는 웹앱만 올린다 — 서명 키가 들어가는 android/ 와 검증 산출물은 제외
+android/
+tests/
+tools/
+*.keystore
+.DS_Store
