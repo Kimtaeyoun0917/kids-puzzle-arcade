@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#dfe4ff" />
+  <title>🧱 블록 블라스트 — 별빛 퍼즐 아케이드</title>
+  <link rel="stylesheet" href="../../shared/theme.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sky-bg g-block">
+  <div class="page">
+    <header class="topbar">
+      <a class="btn-back" id="backLink" href="../../index.html" data-sfx="tap">◀ 아케이드</a>
+      <div class="top-title">🧱 블록 블라스트</div>
+      <button class="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+    </header>
+
+    <!-- ================= 메뉴 ================= -->
+    <section id="menu" class="screen">
+      <div class="bb-hero" aria-hidden="true">
+        <span class="bh-block b1">🟦</span>
+        <span class="bh-block b2">🟨</span>
+        <span class="bh-block b3">🟪</span>
+        <span class="bh-block b4">🟩</span>
+      </div>
+      <h1 class="game-hero-title">블록 블라스트</h1>
+      <p class="tagline">블록을 <b>끌어다</b> 8×8 판에 쏙!<br />가로·세로 한 줄을 <b>가득 채우면</b> 반짝 터져요!</p>
+
+      <div class="menu-actions">
+        <button class="btn btn-purple btn-xl" id="btnStage" type="button" data-sfx="tap">🧱 1인 스테이지 <small>10스테이지 · 💎 보석 모으기 · 별점 도전</small></button>
+        <button class="btn btn-blue btn-xl" id="btnClassic" type="button" data-sfx="tap">♾️ 1인 클래식 무한 <small>놓을 곳이 없을 때까지! 최고 점수 도전</small></button>
+        <button class="btn btn-pink btn-xl" id="btn2p" type="button" data-sfx="tap">⚔️ 2인 실시간 대결 <small>90초 점수 대결 · 먼저 1000점 레이스</small></button>
+      </div>
+
+      <div id="stagePanel" class="panel hidden">
+        <h2 class="panel-title">🗺 스테이지 고르기</h2>
+        <div id="stageGrid" class="bb-stage-grid"></div>
+        <button class="btn btn-white btn-block" id="btnStageBack" type="button" data-sfx="tap" style="margin-top:12px">← 처음으로</button>
+      </div>
+
+      <div id="lobbyWrap" class="panel hidden">
+        <div class="battle-intro">
+          <div class="battle-intro-title">⚔️ 2인 블록 대결은 이렇게!</div>
+          <ul>
+            <li>두 사람이 <b>각자 자기 판</b>에서 블록을 쌓아 점수를 겨뤄요.</li>
+            <li><b>⏱ 90초 점수 대결</b>: 90초 동안 점수가 높은 사람이 승리!</li>
+            <li><b>🏁 먼저 1000점 레이스</b>: 목표 점수에 먼저 닿는 사람이 승리!</li>
+            <li>상대 점수는 판 위에 <b>실시간</b>으로 보여요!</li>
+          </ul>
+        </div>
+        <div class="bb-mode-row" role="group" aria-label="2인 대결 방식">
+          <button type="button" class="bb-mode-btn selected" id="modeTimed" data-mode="timed" data-sfx="tap">⏱ 90초 점수 대결</button>
+          <button type="button" class="bb-mode-btn" id="modeRace" data-mode="race" data-sfx="tap">🏁 먼저 1000점 레이스</button>
+        </div>
+        <p class="bb-mode-hint" id="modeHint">방을 만드는 호스트가 고른 방식으로 시작해요!</p>
+        <div id="lobbyBox"></div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rule"><span class="rule-num">1</span><div>아래 <b>3개 블록</b>을 손가락으로 끌어다 판 위에 놓아요. 손가락 위로 살짝 떠서 미리 자리를 보여줘요!</div></div>
+        <div class="rule"><span class="rule-num">2</span><div>가로나 세로 <b>한 줄을 가득</b> 채우면 블록이 반짝 터지고 점수를 받아요!</div></div>
+        <div class="rule"><span class="rule-num">3</span><div>한 번에 여러 줄을 터뜨리면 <b>더블·트리플 보너스</b>, 연속으로 터뜨리면 <b>콤보 보너스</b>!</div></div>
+        <div class="rule"><span class="rule-num">4</span><div>3개를 다 놓으면 새 블록 3개가 와요. 놓을 자리가 없으면 게임 끝!</div></div>
+      </div>
+    </section>
+
+    <!-- ================= 플레이 ================= -->
+    <section id="play" class="screen hidden">
+      <div id="playBar"></div>
+
+      <div class="bb-hud">
+        <div class="hud-line solo-line" id="soloHud">
+          <span class="hud-pill stage-pill" id="hudStage">1/10 · 첫 블록</span>
+          <span class="hud-pill" id="hudScore">점수 0 / 240</span>
+          <span class="hud-pill" id="hudGems">💎 0/3</span>
+          <span class="hud-pill hidden" id="hudBest">🏆 0</span>
+          <span class="hud-pill hidden" id="hudCombo">🔥 콤보 ×2</span>
+        </div>
+        <div class="race-hud hidden" id="raceHud">
+          <div class="race-row me">
+            <div class="race-name"><span class="rdot" id="raceMeDot"></span><span id="raceMeName">아이1</span></div>
+            <div class="race-bar"><div class="race-fill me" id="raceMeFill"></div></div>
+            <div class="race-pct" id="raceMeScore">0</div>
+          </div>
+          <div class="race-row opp">
+            <div class="race-name"><span class="rdot" id="raceOppDot"></span><span id="raceOppName">아이2</span></div>
+            <div class="race-bar"><div class="race-fill opp" id="raceOppFill"></div></div>
+            <div class="race-pct" id="raceOppScore">0</div>
+          </div>
+          <div class="race-meta">
+            <span class="hud-pill" id="raceModePill">⏱ 90초 대결</span>
+            <span class="hud-pill" id="raceTimePill">⏱ 90초</span>
+            <span class="hud-pill hidden" id="raceComboPill">🔥 콤보 ×2</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bb-arena">
+        <div class="board-stage">
+          <div id="blockBoard" class="bb-board" aria-label="8×8 블록 판"></div>
+          <div id="boardFx" class="bb-fx" aria-hidden="true"></div>
+          <div id="raceBanner" class="race-banner hidden" aria-live="polite"></div>
+        </div>
+
+        <div id="tray" class="bb-tray" aria-label="블록 트레이"></div>
+
+        <div class="bb-tip" id="blockTip">💡 블록을 끌어서 판 위에 놓아요!</div>
+
+        <div class="bb-controls">
+          <button class="btn btn-white btn-sm" id="btnReset" type="button" data-sfx="tap">🔄 다시 도전</button>
+          <button class="btn btn-ghost btn-sm" id="btnQuit" type="button" data-sfx="tap">← 그만두기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="dragRoot" aria-hidden="true"></div>
+
+  <script src="../../shared/config.js"></script>
+  <script src="../../shared/audio.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="../../shared/ui.js"></script>
+  <script src="../../shared/multiplayer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

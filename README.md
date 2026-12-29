@@ -4,9 +4,9 @@
 **닌텐도·커비풍 퍼즐 미니게임 아케이드 웹앱 + Android WebView APK**입니다.
 
 - 웹앱 소스: `work/kids-puzzle-arcade/`
-- 릴리스 게임 4종 (2026-12-24) + 5번째 게임 **움직이는 동물·캐릭터 퍼즐** (2026-12-24 추가)
-- Android APK: `downloads/kids_puzzle_arcade.apk` (`com.kimtaeyoun.kidspuzzle`, v1.0.0)
-- 예정 웹 주소: `https://kimtaeyoun0917.github.io/kids-puzzle-arcade/` *(아직 원격 배포 전 — `DEPLOY.md` 참고)*
+- 게임 **6종** — 1~5번째(2026-12-24) + 6번째 **🧱 블록 블라스트** (2026-12-30 추가, v1.2.0)
+- Android APK: `downloads/kids_puzzle_arcade.apk` (`com.kimtaeyoun.kidspuzzle`, v1.2.0)
+- 웹 주소: `https://kimtaeyoun0917.github.io/kids-puzzle-arcade/` (GitHub Pages)
 
 ---
 
@@ -28,6 +28,7 @@ work/kids-puzzle-arcade/
 │  └─ vendor/peerjs.min.js    CDN 실패 시 대체용 PeerJS 1.5.4 내장본
 ├─ games/
 │  ├─ manifest.json           게임 목록 (id·title·subtitle·icon·badge·players·path·stages·weekAdded…)
+│  ├─ block-blast/            🧱 블록 블라스트 (8×8 블록 퍼즐 · 1인 10스테이지 💎 보석 모으기 / 클래식 무한 / 2인 90초·1000점 레이스)
 │  ├─ moving-puzzle/          🧩 움직이는 동물·캐릭터 퍼즐 (살아 움직이는 캔버스 장면 8종 · 1인 8단계 2×2→4×4 / 2인 레이스 3판 2선승)
 │  ├─ star-reflex/            ⚡ 별빛 찰나 대결   (1인 AI Lv.1~10 / 2인 실시간 대결)
 │  ├─ push-push/              📦 푸시푸시! 창고 퍼즐 (1인 10단계 / 2인 협동 5단계) + levels.json
@@ -42,6 +43,8 @@ work/kids-puzzle-arcade/
 ├─ tests/
 │  ├─ verify_ui.py            1인 화면 렌더링·클릭 플레이·레이아웃 검증 (Playwright 390×844)
 │  ├─ verify_p2p.py           2인 실시간 흐름 4게임 검증 (테스트용 루프백 전송)
+│  ├─ verify_blockblast.py    🧱 블록 블라스트 1인 검증 (드래그·터치 오프셋·줄 클리어·콤보·스테이지·클래식·로비)
+│  ├─ verify_blockblast_p2p.py 🧱 블록 블라스트 2인 대결 검증 (90초 점수 대결·1000점 레이스·재대결)
 │  ├─ verify_network.py       실제 PeerJS CDN·시그널링 방 생성 / Firebase 분기 확인
 │  ├─ verify_levels.py        푸시푸시 15개 레벨 최적해(par) 독립 검증
 │  ├─ screenshots/            검증 스크린샷 30여 장
@@ -57,7 +60,7 @@ work/kids-puzzle-arcade/
 1. 런처 `index.html` 은 열릴 때마다 `games/manifest.json?v=<timestamp>` 를 `cache: 'no-store'` 로 받아
    게임 카드를 그립니다. (`weekAdded`·`badge`·`players`·`stages` 등은 manifest 값 그대로 표시)
 2. APK(`MainActivity`)는 항상 `https://kimtaeyoun0917.github.io/kids-puzzle-arcade/` 를
-   `?app=1&v=1.0.0&t=<timestamp>` 로 불러오고(`WebSettings.LOAD_DEFAULT`),
+   `?app=1&v=1.2.0&t=<timestamp>` 로 불러오고(`WebSettings.LOAD_DEFAULT`),
    사이트 주소의 모든 GET 요청을 **네트워크 우선 + `Cache-Control: no-cache`** 로 직접 받아옵니다.
 3. 그래서 피클이 **새 게임 HTML을 추가하고 `games/manifest.json`만 갱신해 배포하면**
    아이들 폰의 앱을 다시 설치하지 않아도 다음 실행부터 새 게임 카드가 자동으로 나타납니다.
@@ -98,10 +101,11 @@ work/kids-puzzle-arcade/
 
 ---
 
-## 3. 게임 5종 (2026-12-24)
+## 3. 게임 6종 (2026-12-30 · v1.2.0)
 
 | 게임 | 플레이 | 스테이지 | 핵심 내용 |
 | --- | --- | --- | --- |
+| 🧱 **블록 블라스트** (`block-blast`) | 1~2인 대결 | 1인 **10단계** (💎 보석 3~8개·목표 점수) / 클래식 무한 / 2인 대결 | 8×8 판에 아래 3개 블록을 **끌어다 놓기**(터치 시 조각이 손끝보다 56px 위로 떠서 손가락에 가리지 않고, 보드에 놓일 자리 고스트 프리뷰 + 완성될 줄 반짝 강조, 놓을 수 없으면 튕겨 돌아감). 블록 34종(1×1~1×5, 2×2, 3×3, L·J·T·S·Z·십자·2×3). 가로/세로 한 줄을 가득 채우면 **파티클·점수 팝업**과 함께 터지고, 한 번에 여러 줄은 **더블/트리플/쿼드**, 연속으로 터뜨리면 **콤보 배수(최대 ×3)**. 3개를 다 놓으면 새 3개, 놓을 자리가 없으면 게임 오버. **스테이지**: 💎 보석 칸이 있는 줄을 터뜨려 보석을 모두 모으고 목표 점수 달성 → 별 1~3개(점수 구간별)·최고 점수 저장. **클래식**: 끝까지 최고 점수 도전. **2인**: 4자리 방 코드 → 3·2·1 카운트다운 → ⏱ **90초 점수 대결** 또는 🏁 **먼저 1000점 레이스**, 상대 점수 실시간 표시, 재대결. |
 | 🧩 **움직이는 동물·캐릭터 퍼즐** (`moving-puzzle`) | 1~2인 대결 | 1인 **8단계** (2×2→4×4) / 2인 레이스 **3판 2선승** | 정적 그림이 아니라 **HTML5 Canvas로 매 프레임 살아 움직이는 장면**(깜빡임·귀 쫑긋·팔 흔들기·드레스·리본 살랑·떠다니는 하트·별·꽃잎)을 원본 캔버스에 그린 뒤 조각으로 잘라 맞추는 퍼즐. 동물 4종(🐰 깡총 아기 토끼, 🐱 윙크 아기 고양이, 🐼 대나무 냠냠 판다, 🐶 산책 강아지) + 여자 캐릭터 4종(👸 별빛 드레스 공주, 🧚‍♀️ 꽃요정 소녀, 🪄 마법소녀 루나, 🎀 리본 발레리나). 기본 **톡톡 교환**(두 조각 바꾸기) 모드 + **🕳 빈칸 슬라이딩** 모드 전환. 👀 그림 보기(원본 2초 미리보기), 완성하면 캐릭터가 크게 춤추며 축하. 적게 움직일수록 별 1~3개(최대 24개). 2인: 호스트가 같은 그림·같은 시드의 섞인 배치를 보내고 진행률(%)을 실시간 대결, 먼저 완성하면 1승. |
 | ⚡ **별빛 찰나 대결** (`star-reflex`) | 1~2인 대결 | 1인 AI **Lv.1~10** / 2인 | “준비…” → **지금!!** 신호에 먼저 터치하는 반응속도 대결. Lv.6부터 **보라색 가짜 신호(“아니야! ✖”)** 등장(가짜에 누르면 페인트!). AI 반응속도 Lv.1 약 0.95초 → Lv.10 약 0.20초, 3판 2선승. 2인은 호스트가 신호 타이밍을 결정하고 각 기기에서 표시된 순간부터 반응시간을 측정해 공정하게 비교. |
 | 📦 **푸시푸시! 창고 퍼즐** (`push-push`) | 1~2인 협동 | 1인 **10단계** / 2인 협동 **5단계** | 소코반. 상자를 밀어 별칸(⭐)에 넣기. 1인: 이동·되돌리기(무제한)·다시 하기·별점 저장, 최적해(par) 대비 이동 수로 별 1~3개. 2인 협동: 아이1(핑크)·아이2(블루)가 각자 폰에서 자기 캐릭터를 동시에 움직이고, **두 별 스위치를 동시에 밟아야 별문이 열려요**(한 번 열리면 유지). 상자를 별칸에 모두 넣고 둘 다 출구(🌈)로 들어가면 클리어. 호스트가 상태를 관리하고 게스트는 이동/되돌리기/다시 하기를 요청, 재연결 시 호스트가 전체 상태를 다시 보냄. 15개 레벨 모두 BFS/A* 로 풀이 및 par 검증 완료. |
@@ -137,6 +141,7 @@ work/kids-puzzle-arcade/
 - **pipe-connect**: 호스트가 라운드마다 `{rows, cols, seed, minPath}` 를 보내 양쪽이 동일 퍼즐 생성(`pc:round`). 회전할 때마다 `pc:progress` 로 진행률 동기화, 먼저 이으면 `pc:done` → 호스트가 승자 판정(`pc:result`). 3판 2선승, 매치 후 `pc:rematch`.
 - **candy-flip**: 호스트가 16장 덱·선공을 보내고(`cf:start`), 게스트 뒤집기 요청(`cf:flip`)을 호스트가 검증. 매 카드/매칭/턴 전환마다 `cf:state` 전체 동기화, 완료 시 양쪽 모달.
 - **moving-puzzle**: 호스트가 라운드마다 `{theme, rows, cols, seed}` 를 보내 양쪽이 같은 섞인 배치를 만들어요(`mv:round`). 조각을 바꿀 때마다 `mv:progress` 로 진행률을 동기화하고, 먼저 완성하면 `mv:done` → 호스트가 승자 판정(`mv:result`). 3판 2선승, 매치 후 `mv:rematch`.
+- **block-blast**: 호스트가 `{mode:'timed'|'race', duration:90, target:1000}` 를 보내 양쪽이 같은 조건으로 자기 판을 시작(`bb:start`, 앱 안에서 3·2·1 카운트다운 후 시작). 블록을 놓을 때마다 `bb:progress {score}` 로 상대 점수를 실시간 표시, 목표 달성(레이스)이나 시간 종료(타이머) 때 `bb:done {score}` → 호스트가 승자 판정(`bb:result {winner, score}`)해 양쪽에 결과 모달. 매치 후 `bb:rematch`. 2인에서는 판이 막히면 점수를 유지한 채 판과 블록 3개를 새로 받습니다. 로비에서 호스트가 대결 방식(⏱ 90초 / 🏁 1000점 레이스)을 고릅니다.
 
 ---
 
@@ -146,17 +151,17 @@ work/kids-puzzle-arcade/
 | --- | --- |
 | 패키지명 | `com.kimtaeyoun.kidspuzzle` |
 | 앱 이름 | 별빛 퍼즐 아케이드 |
-| 버전 | versionCode 1 / versionName 1.0.0 |
+| 버전 | versionCode 2 / versionName 1.2.0 |
 | 최소 SDK / 타깃 | Android 7.0(API 24) / API 34 |
 | 권한 | INTERNET, ACCESS_NETWORK_STATE, VIBRATE |
-| 기본 주소 | `https://kimtaeyoun0917.github.io/kids-puzzle-arcade/?app=1&v=1.0.0&t=<timestamp>` |
+| 기본 주소 | `https://kimtaeyoun0917.github.io/kids-puzzle-arcade/?app=1&v=1.2.0&t=<timestamp>` |
 | 서명 키 | `work/kids-puzzle-arcade/android/kids-puzzle-arcade.keystore` (alias `kidspuzzle`, storepass `kids-puzzle-arcade-2026`, RSA 2048) — 다른 앱 키들과 별개 |
 | 인증서 SHA-256 | `40f6b7698e063e459f6d22ff3eb0364af29a636a1e30d32bb7cbdfefcd05ece1` |
 | 서명 | APK Signature Scheme v2·v3 검증 통과 (`apksigner verify` → Verifies) |
 
 - **전체화면 WebView**: NoActionBar + 몰입형 전체화면, 세로 고정, 화면 켜짐 유지, 외부 링크 차단(사이트 주소만 앱 안에서 열림).
 - **캐시 우회**: `WebSettings.LOAD_DEFAULT` + 실행 시 `?v=<timestamp>`, 모든 사이트 요청을 가로채 네트워크에서 `Cache-Control: no-cache` 로 직접 GET.
-- **오프라인/배포 전 동작**: 네트워크가 없으면 `assets/offline.html` 안내 화면 → [내장 게임으로 놀기] 로 APK 내장 웹앱 스냅샷(`assets/www/`)을 같은 https 주소로 서빙. 아직 GitHub Pages에 배포하지 않았어도(404 → 내장 스냅샷) APK를 설치하면 바로 4개 게임을 놀 수 있고, 배포 후에는 다음 실행부터 최신 웹앱을 자동으로 불러옵니다.
+- **오프라인/배포 전 동작**: 네트워크가 없으면 `assets/offline.html` 안내 화면 → [내장 게임으로 놀기] 로 APK 내장 웹앱 스냅샷(`assets/www/`, 최신 6게임)을 같은 https 주소로 서빙. 배포된 웹앱(위 주소)에는 다음 실행부터 최신 웹앱이 자동으로 반영됩니다.
 - **재빌드**:
   ```bash
   bash /workspace/work/kids-puzzle-arcade/android/build-apk.sh
@@ -166,23 +171,24 @@ work/kids-puzzle-arcade/
 
 ---
 
-## 6. 검증 결과 요약 (2026-12-24)
+## 6. 검증 결과 요약 (2026-12-30 · v1.2.0)
 
 > 이 컨테이너에는 Node·Playwright가 없어, Playwright Python + Chromium headless shell을 로컬에 준비해 사용했습니다.
 > 실행 환경: `LD_LIBRARY_PATH=/workspace/.pwlibs/usr/lib/x86_64-linux-gnu PLAYWRIGHT_BROWSERS_PATH=/workspace/.cache/ms-playwright TMPDIR=/workspace/tmp`
 
 | 검증 | 스크립트 | 결과 |
 | --- | --- | --- |
-| 런처·4게임 렌더링, 실제 클릭으로 1스테이지 클리어, 390×844 레이아웃, JS 콘솔 에러 없음, `manifest.json` 동적 로드, 오프라인 화면 | `tests/verify_ui.py` | **8 / 8 통과** (`tests/test_report.json`) |
-| 2인 실시간 흐름 4게임 (루프백 전송, 두 창) — 찰나 대결 2:0 승리·재대결·게스트 라운드 승리 / 푸시푸시 1·2단계 실제 풀이·되돌리기 동기화 / 파이프 3판 2선승·진행률 동기화 / 별사탕 턴제·점수·턴 넘김·8쌍 완료 | `tests/verify_p2p.py` | **5 / 5 통과** (`tests/test_report_p2p.json`) |
+| **🧱 블록 블라스트 1인** — 런처 6게임·manifest v1.2.0·금지어 0건 / 메뉴·10스테이지·로비 모드 버튼·사운드 / 실제 마우스 드래그(고스트 프리뷰·스냅) / 놓을 수 없는 칸·보드 밖 드롭 튕김 / 터치(pointerType=touch) 손끝 56px 위 오프셋 / 가로·세로 줄 클리어·파티클·점수 팝업 / 더블+콤보×3 540점 / 보석 클리어 / 스테이지 클리어·별점 저장·다음 스테이지 / 클래식 게임 오버·최고 점수 / 2인 로비 / 기존 5게임 회귀 | `tests/verify_blockblast.py` | **12 / 12 통과** (`tests/test_report_blockblast.json`) |
+| **🧱 블록 블라스트 2인** (루프백 두 창) — 90초 점수 대결: 연결·실시간 점수 동기화·시간 종료·호스트 승리·게스트 재대결 요청 / 1000점 레이스: 카운트다운 입력 차단·게스트 선착순 승리 / 배너·모달 화면 밖 넘침 없음 | `tests/verify_blockblast_p2p.py` | **2 / 2 통과** (`tests/test_report_blockblast_p2p.json`) |
+| 런처·5게임 렌더링, 실제 클릭으로 1스테이지 클리어, 390×844 레이아웃, JS 콘솔 에러 없음, `manifest.json` 동적 로드, 오프라인 화면 (12-24 기준, 5게임) | `tests/verify_ui.py` | 8 / 8 통과 (`tests/test_report.json`) |
+| 2인 실시간 흐름 4게임 (루프백 전송, 두 창) — 찰나 대결 2:0 승리·재대결·게스트 라운드 승리 / 푸시푸시 1·2단계 실제 풀이·되돌리기 동기화 / 파이프 3판 2선승·진행률 동기화 / 별사탕 턴제·점수·턴 넘김·8쌍 완료 (12-24 기준) | `tests/verify_p2p.py` | 5 / 5 통과 (`tests/test_report_p2p.json`) |
 | 실제 네트워크: PeerJS CDN 로드 + 시그널링 방 생성, 없는 방 코드 오류 처리, Firebase 설정 분기 | `tests/verify_network.py` | **3 / 3 통과** (`tests/test_report_network.json`) |
 | 푸시푸시 1인 10단계 + 협동 5단계 최적해(par) 독립 검증 | `tests/verify_levels.py` | **15 / 15 통과** (`tests/test_report_levels.json`) |
 | 파이프 10단계 생성 검증 (경로 길이≥minPath, 초기 0% 정렬, 기준 돌리기 수) | `tests/verify_ui.py` 상세 | 10단계 모두 통과 |
 | APK 서명·패키지·권한·assets 포함 확인 | `android/build-apk.sh` | 통과 (`apksigner verify` → Verifies) |
 
 ### 아직 확인하지 못한 것 (솔직하게)
-1. **원격 호스팅 연결 전**: `https://kimtaeyoun0917.github.io/kids-puzzle-arcade/` 에 아직 배포하지 않았습니다. `DEPLOY.md` 절차로 배포만 하면 APK가 자동으로 최신 웹앱을 불러옵니다. 배포 전에는 APK가 내장 스냅샷으로 동작합니다.
-2. **실제 두 폰 간 PeerJS WebRTC 데이터 채널**: 시그널링(방 생성)·CDN 로드는 확인했지만, 이 샌드박스의 헤드리스 Chromium은 WebRTC UDP/ICE가 차단(`ICE failed`)되어 실제 P2P 데이터 채널 개통은 여기서 확인할 수 없었습니다. 대신 게임 로직·프로토콜은 루프백 전송으로 두 창에서 끝까지 검증했습니다. 실제 폰(같은/다른 Wi‑Fi, 이동통신)에서 첫 연결 확인이 필요합니다. (일부 학교/회사 Wi‑Fi는 UDP를 막을 수 있어, 그런 망에서는 `FIREBASE_DB_URL` 옵션이 대안입니다.)
-3. **Firebase RTDB 모드**: 코드 경로는 구현·전송 분기 확인했지만 실제 프로젝트 주소를 설정해 연결해 보지는 않았습니다. 사용 시 RTDB 규칙에 `arcade_rooms` 읽기/쓰기 허용이 필요합니다.
-4. **실기기 APK 설치·터치·소리·진동**: APK 빌드·서명·정적 검증까지 완료했으며 실제 안드로이드 기기 설치 테스트는 하지 않았습니다. (아이들 폰 설치·실동작은 사용자 확인 몫)
-5. **호스팅 URL이 바뀔 경우** (예: Netlify 주소로 변경): `MainActivity.java` 의 `SITE_HOST`/`SITE_PATH`/`BASE_URL` 과 `shared/config.js` 의 `GITHUB_PAGES_URL`, `games/manifest.json` 경로는 상대 경로라 그대로 동작; APK의 기본 URL만 바꿔 재빌드하면 됩니다.
+1. **실제 두 폰 간 PeerJS WebRTC 데이터 채널**: 시그널링(방 생성)·CDN 로드는 확인했지만, 이 샌드박스의 헤드리스 Chromium은 WebRTC UDP/ICE가 차단(`ICE failed`)되어 실제 P2P 데이터 채널 개통은 여기서 확인할 수 없었습니다. 대신 게임 로직·프로토콜은 루프백 전송으로 두 창에서 끝까지 검증했습니다. 실제 폰(같은/다른 Wi‑Fi, 이동통신)에서 첫 연결 확인이 필요합니다. (일부 학교/회사 Wi‑Fi는 UDP를 막을 수 있어, 그런 망에서는 `FIREBASE_DB_URL` 옵션이 대안입니다.)
+2. **Firebase RTDB 모드**: 코드 경로는 구현·전송 분기 확인했지만 실제 프로젝트 주소를 설정해 연결해 보지는 않았습니다. 사용 시 RTDB 규칙에 `arcade_rooms` 읽기/쓰기 허용이 필요합니다.
+3. **실기기 APK 설치·터치·소리·진동**: APK 빌드·서명·정적 검증까지 완료했으며 실제 안드로이드 기기 설치 테스트는 하지 않았습니다. (아이들 폰 설치·실동작은 사용자 확인 몫)
+4. **호스팅 URL이 바뀔 경우** (예: Netlify 주소로 변경): `MainActivity.java` 의 `SITE_HOST`/`SITE_PATH`/`BASE_URL` 과 `shared/config.js` 의 `GITHUB_PAGES_URL`, `games/manifest.json` 경로는 상대 경로라 그대로 동작; APK의 기본 URL만 바꿔 재빌드하면 됩니다.

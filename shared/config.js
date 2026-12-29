@@ -11,7 +11,7 @@
  *    (규칙에서 arcade_rooms 경로 읽기/쓰기를 허용해야 하며, 4자리 방 코드로만 접속합니다.)
  */
 window.ARCADE_CONFIG = {
-  VERSION: '1.0.0',
+  VERSION: '1.2.0',
   APP_NAME: '별빛 퍼즐 아케이드',
   GITHUB_PAGES_URL: 'https://kimtaeyoun0917.github.io/kids-puzzle-arcade/',
 

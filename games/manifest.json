@@ -1,13 +1,31 @@
 {
   "schema": 1,
-  "version": "1.1.0",
-  "updatedAt": "2026-12-24",
-  "weekLabel": "2026년 12월 4주차",
+  "version": "1.2.0",
+  "updatedAt": "2026-12-30",
+  "weekLabel": "2026년 12월 5주차",
   "arcade": {
     "title": "별빛 퍼즐 아케이드",
     "subtitle": "아이들의 매주 자라는 미니게임 놀이터"
   },
   "games": [
+    {
+      "id": "block-blast",
+      "title": "블록 블라스트",
+      "subtitle": "\"블록을 끌어다 8×8 판에 쏙! 한 줄을 가득 채우면 반짝 터져요!\"",
+      "icon": "🧱",
+      "badge": "NEW",
+      "players": "1~2인 대결",
+      "path": "games/block-blast/index.html",
+      "stages": 10,
+      "stagesLabel": "10스테이지 · 💎 보석 · 클래식 무한 · 2인 대결",
+      "weekAdded": "2026-12-30",
+      "theme": [
+        "#8f9dff",
+        "#5b6cff"
+      ],
+      "accent": "#5b6cff",
+      "starsMax": 30
+    },
     {
       "id": "moving-puzzle",
       "title": "움직이는 동물·캐릭터 퍼즐",
@@ -19,7 +37,10 @@
       "stages": 8,
       "stagesLabel": "8스테이지 (2×2 → 4×4) · 2인 레이스",
       "weekAdded": "2026-12-24",
-      "theme": ["#a8e8ff", "#ff9fd6"],
+      "theme": [
+        "#a8e8ff",
+        "#ff9fd6"
+      ],
       "accent": "#ff7cc0",
       "starsMax": 24
     },
@@ -34,7 +55,10 @@
       "stages": 10,
       "stagesLabel": "AI Lv.1~10 · 3판 2선승",
       "weekAdded": "2026-12-24",
-      "theme": ["#ffa2d3", "#ff64a9"],
+      "theme": [
+        "#ffa2d3",
+        "#ff64a9"
+      ],
       "accent": "#ff5ea8",
       "starsMax": 30
     },
@@ -49,7 +73,10 @@
       "stages": 10,
       "stagesLabel": "1인 10스테이지 · 2인 협동 5스테이지",
       "weekAdded": "2026-12-24",
-      "theme": ["#ffe184", "#ffb13f"],
+      "theme": [
+        "#ffe184",
+        "#ffb13f"
+      ],
       "accent": "#ff9b2e",
       "starsMax": 30
     },
@@ -64,7 +91,10 @@
       "stages": 10,
       "stagesLabel": "10스테이지 · 실시간 레이스",
       "weekAdded": "2026-12-24",
-      "theme": ["#8be6ff", "#4b9cff"],
+      "theme": [
+        "#8be6ff",
+        "#4b9cff"
+      ],
       "accent": "#3b8dff",
       "starsMax": 30
     },
@@ -79,7 +109,10 @@
       "stages": 8,
       "stagesLabel": "8스테이지 (4×2 → 4×5)",
       "weekAdded": "2026-12-24",
-      "theme": ["#ceb9ff", "#9a78f5"],
+      "theme": [
+        "#ceb9ff",
+        "#9a78f5"
+      ],
       "accent": "#8a63f2",
       "starsMax": 24
     }
