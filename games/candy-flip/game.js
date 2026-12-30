@@ -52,6 +52,13 @@
   var battlePhase = 'waiting'; // waiting | playing | done | paused | over
   var battleFirst = 'host';
   var battleResultShown = false;
+  // v1.3.0: 3~6인 파티 / 💖 응원 모드
+  var partyMode = null; // null | 'party' | 'cheer'
+  var party = null;
+  var pf = null; // 파티용 공유 카드 상태
+  var lbCtl = null;
+  var cheerKit = null;
+  var partyResultTimer = null;
 
   function after(fn, ms) {
     var id = setTimeout(function () {
@@ -113,6 +120,8 @@
 
   function cleanupSession() {
     if (playBarCtl) { try { playBarCtl.destroy(); } catch (e) {} playBarCtl = null; }
+    if (lbCtl) { try { lbCtl.destroy(); } catch (e) {} lbCtl = null; }
+    if (cheerKit) { try { cheerKit.destroy(); } catch (e) {} cheerKit = null; }
     if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} lobbyCtl = null; }
     if (session) { try { session.leave(); } catch (e) {} session = null; }
   }
@@ -121,6 +130,7 @@
     clearTimers();
     closeCurrentModal();
     phase = 'idle'; battlePhase = 'waiting';
+    party = null; partyMode = null; pf = null; cfState = null;
     cleanupSession();
     playBarEl.innerHTML = '';
     playEl.classList.add('hidden');
@@ -323,6 +333,327 @@
     });
   }
 
+  /* ----------------------- v1.3.0: 3~6인 파티 / 💖 응원 모드 ----------------------- */
+  function copyObj(o) { var r = {}; for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k]; return r; }
+
+  function copyPf() {
+    if (!pf) return null;
+    return {
+      deck: pf.deck.slice(), matched: pf.matched.slice(), flipped: pf.flipped.slice(),
+      turn: pf.turn, order: pf.order.slice(), score: copyObj(pf.score),
+      locked: !!pf.locked, done: !!pf.done, ranking: pf.ranking ? pf.ranking.slice() : null, winnerId: pf.winnerId || null
+    };
+  }
+
+  function pfOnlineIds() {
+    var ps = session.getPlayers();
+    var out = [];
+    for (var i = 0; i < pf.order.length; i++) {
+      for (var j = 0; j < ps.length; j++) if (ps[j].id === pf.order[i]) { out.push(pf.order[i]); break; }
+    }
+    return out.length ? out : pf.order.slice();
+  }
+
+  function nextPartyTurn(who) {
+    var ids = pfOnlineIds();
+    var i = ids.indexOf(who);
+    if (i < 0) return ids[0];
+    return ids[(i + 1) % ids.length];
+  }
+
+  function buildPartyRanking() {
+    var ps = session.getPlayers();
+    var arr = ps.map(function (p) { return { id: p.id, name: p.name, color: p.color, avatar: p.avatar, score: Number(pf.score[p.id]) || 0 }; });
+    arr.sort(function (a, b) { return b.score - a.score; });
+    arr.forEach(function (r, i) { r.rank = i + 1; });
+    return arr;
+  }
+
+  function pfMatchedPairs() {
+    if (!pf) return 0;
+    var n = 0;
+    for (var i = 0; i < pf.matched.length; i++) if (pf.matched[i]) n++;
+    return Math.floor(n / 2);
+  }
+
+  function updatePartyCards() {
+    if (!pf) return;
+    for (var i = 0; i < pf.deck.length; i++) {
+      var up = pf.matched[i] || pf.flipped.indexOf(i) >= 0;
+      setCardClass(i, up, pf.matched[i], pf.deck[i]);
+    }
+    var myTurn = session && pf.turn === session.me.id;
+    boardEl.classList.toggle('waiting-turn', !myTurn && !pf.done);
+    boardEl.classList.remove('previewing');
+  }
+
+  function updatePartyHud() {
+    if (!pf) return;
+    var myId = session ? session.me.id : 'host';
+    var ps = session ? session.getPlayers() : [];
+    var turnP = null;
+    ps.forEach(function (p) { if (p.id === pf.turn) turnP = p; });
+    if (pf.done) {
+      battleTurn.textContent = '🎉 모든 짝을 찾았어요!';
+      battleTurn.classList.remove('my-turn', 'opp-turn');
+    } else if (pf.turn === myId) {
+      battleTurn.textContent = '👉 내 차례! 카드 두 장을 골라요!';
+      battleTurn.classList.add('my-turn');
+      battleTurn.classList.remove('opp-turn');
+    } else {
+      battleTurn.textContent = '⏳ ' + (turnP ? turnP.name : '친구') + ' 차례를 기다려요...';
+      battleTurn.classList.remove('my-turn');
+      battleTurn.classList.add('opp-turn');
+    }
+    if (partyMode === 'cheer') return;
+    var rows = ps.map(function (p) {
+      var sc = Number(pf.score[p.id]) || 0;
+      return { id: p.id, value: Math.min(100, sc / BATTLE_PAIRS * 100), text: sc + '쌍', sub: (p.id === pf.turn && !pf.done ? '👉 차례! · ' : '') + '찾은 짝' };
+    });
+    rows.sort(function (a, b) { return (Number(pf.score[b.id]) || 0) - (Number(pf.score[a.id]) || 0); });
+    if (lbCtl) lbCtl.update(rows);
+  }
+
+  function openPartyFromLobby(s, kind) {
+    partyMode = kind;
+    session = s; role = s.role; mode = 'party';
+    players.me = { name: s.me.name, color: s.me.color };
+    party = { active: true, totalPairs: BATTLE_PAIRS };
+    pf = null; cfState = null;
+    battlePhase = 'waiting';
+    battleResultShown = false;
+    phase = 'playing';
+    lobbyWrap.classList.add('hidden');
+    showPlayScreen();
+    playBarCtl = ArcadeMP.mountPlayBar(playBarEl, s, { onLeave: confirmExit });
+    soloHud.classList.add('hidden');
+    battleHud.classList.remove('hidden');
+    var bp = battleHud.querySelector('.battle-players');
+    if (bp) bp.classList.add('hidden');
+    btnReset.classList.add('hidden');
+    boardEl.innerHTML = '';
+    boardEl.style.setProperty('--cols', 4);
+    boardEl.classList.remove('waiting-turn', 'previewing');
+    battleTurn.textContent = '곧 시작...';
+    candyTipEl.className = 'candy-tip';
+    candyTipEl.textContent = role === 'host' ? '🍬 별사탕을 섞고 있어요!' : '호스트가 별사탕을 섞는 중...';
+    if (partyMode === 'cheer') {
+      cheerKit = ArcadeMP.createCheerKit(s, {
+        container: playBarEl,
+        title: '🍬 별사탕 응원 모드',
+        panelTitle: '💖 우리 팀 별빛 게이지',
+        goalLabel: '모두 함께 별사탕 짝을 다 찾으면 100%! 승패는 없어요',
+        onFinish: function () { party.active = false; clearTimers(); },
+        onRestart: function () { hostStartPartyMatch(); },
+        onExit: function () { exitToMenu(false); }
+      });
+    } else {
+      lbCtl = ArcadeMP.mountLeaderboard(playBarEl, s, { title: '🏆 실시간 순위 (찾은 짝)' });
+    }
+    s.on('message', onPartyMessage);
+    s.on('peerBye', function (d) {
+      if (role === 'guest' && d && d.id === 'host') {
+        clearTimers(); if (party) party.active = false;
+        closeCurrentModal();
+        currentModal = ArcadeUI.modal({
+          icon: '😢', title: '호스트가 나갔어요', subtitle: '방장이 나가서 게임을 계속할 수 없어요.',
+          buttons: [{ label: '🎮 게임 메뉴로', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } }],
+          dismissible: false
+        });
+      } else if (role === 'host') {
+        ArcadeUI.toast((d && d.name ? d.name + ' 님이 나갔어요. ' : '한 명이 나갔어요. ') + '나머지 친구들과 계속해요!', 1900);
+      }
+    });
+    s.on('peerJoin', function (d) { if (d && d.reconnected) ArcadeUI.toast('다시 연결됐어요! 🎉', 1400); });
+    s.on('error', function (e) { if (playEl && !playEl.classList.contains('hidden')) ArcadeUI.toast(ArcadeMP.errorMessageFor(e)); });
+    if (role === 'host') {
+      after(function () { if (session && role === 'host') hostStartPartyMatch(); }, 300);
+    }
+  }
+
+  function hostStartPartyMatch() {
+    if (!session || session.closed || role !== 'host') return;
+    clearTimers(); closeCurrentModal();
+    if (partyResultTimer) { clearTimeout(partyResultTimer); partyResultTimer = null; }
+    battleResultShown = false;
+    party.active = true;
+    if (partyMode === 'cheer' && cheerKit) cheerKit.reset();
+    var deck = [];
+    for (var i = 0; i < BATTLE_PAIRS; i++) { deck.push(SYMBOLS[i]); deck.push(SYMBOLS[i]); }
+    shuffle(deck);
+    var order = session.getPlayers().map(function (p) { return p.id; });
+    var score = {};
+    order.forEach(function (id) { score[id] = 0; });
+    pf = { deck: deck, matched: new Array(deck.length).fill(false), flipped: [], turn: order[0], order: order, score: score, locked: false, done: false, ranking: null, winnerId: null };
+    battlePhase = 'playing';
+    buildCards(deck, 4);
+    updatePartyCards(); updatePartyHud();
+    candyTipEl.className = 'candy-tip';
+    candyTipEl.textContent = '💡 짝을 맞추면 한 번 더! 틀리면 다음 친구 차례가 돼요!';
+    session.send('cfp:start', { deck: deck, order: order, turn: pf.turn, cheer: partyMode === 'cheer' });
+    ArcadeAudio.play('tick');
+  }
+
+  function broadcastPartyState() {
+    if (!session || session.closed || !pf) return;
+    session.send('cfp:state', { state: copyPf() });
+  }
+
+  function hostPartyFinish(ranking) {
+    if (role !== 'host' || !pf) return;
+    if (partyMode === 'cheer') {
+      if (cheerKit && !cheerKit.isFinished()) cheerKit.finish();
+      party.active = false;
+      return;
+    }
+    pf.ranking = ranking;
+    pf.winnerId = ranking && ranking.length ? (ranking[0].score > (ranking[1] ? ranking[1].score : -1) ? ranking[0].id : null) : null;
+    session.send('cfp:over', { ranking: ranking, winnerId: pf.winnerId });
+    showPartyFinal(ranking, pf.winnerId);
+  }
+
+  function applyPartyFlipHost(who, idx) {
+    if (!pf || pf.done || pf.locked || pf.turn !== who) return;
+    if (typeof idx !== 'number' || idx < 0 || idx >= pf.deck.length) return;
+    if (pf.matched[idx] || pf.flipped.indexOf(idx) >= 0) return;
+    pf.flipped.push(idx);
+    ArcadeAudio.play('flip');
+    ArcadeUI.vibrate(12);
+    updatePartyCards(); updatePartyHud();
+    if (pf.flipped.length < 2) { broadcastPartyState(); return; }
+    var a = pf.flipped[0], b = pf.flipped[1];
+    if (pf.deck[a] === pf.deck[b]) {
+      pf.matched[a] = true; pf.matched[b] = true;
+      pf.score[who] = (Number(pf.score[who]) || 0) + 1;
+      pf.flipped = [];
+      updatePartyCards(); updatePartyHud();
+      broadcastPartyState();
+      ArcadeAudio.play('match');
+      ArcadeUI.vibrate([18, 20, 28]);
+      if (partyMode === 'cheer' && cheerKit) {
+        var pct = Math.min(100, Math.round(pfMatchedPairs() / BATTLE_PAIRS * 100));
+        pfOnlineIds().forEach(function (id) { cheerKit.setPlayerProgress(id, pct); });
+      }
+      if (pf.matched.every(Boolean)) {
+        pf.done = true;
+        var ranking = buildPartyRanking();
+        pf.ranking = ranking;
+        pf.winnerId = ranking.length && ranking[0].score > (ranking[1] ? ranking[1].score : -1) ? ranking[0].id : null;
+        battlePhase = 'done';
+        broadcastPartyState();
+        updatePartyCards(); updatePartyHud();
+        if (partyResultTimer) clearTimeout(partyResultTimer);
+        partyResultTimer = setTimeout(function () { if (role === 'host') hostPartyFinish(ranking); }, 750);
+      }
+    } else {
+      pf.locked = true;
+      updatePartyCards(); updatePartyHud();
+      broadcastPartyState();
+      ArcadeAudio.play('miss');
+      after(function () {
+        if (!pf || pf.done || mode !== 'party') return;
+        pf.flipped = []; pf.locked = false;
+        pf.turn = nextPartyTurn(who);
+        updatePartyCards(); updatePartyHud();
+        broadcastPartyState();
+        ArcadeAudio.play('tick');
+      }, 1050);
+    }
+  }
+
+  function onCardClickParty(idx) {
+    if (mode !== 'party' || battlePhase !== 'playing' || !pf || pf.done || pf.locked) return;
+    if (!session || session.closed) return;
+    if (session.status !== 'connected') { ArcadeAudio.play('bump'); return; }
+    if (pf.turn !== session.me.id) {
+      ArcadeAudio.play('bump');
+      var ps = session.getPlayers(); var nm = '친구';
+      ps.forEach(function (p) { if (p.id === pf.turn) nm = p.name; });
+      ArcadeUI.toast(nm + ' 차례예요! 잠시 기다려 주세요 😊', 1300);
+      return;
+    }
+    if (pf.matched[idx] || pf.flipped.indexOf(idx) >= 0) return;
+    if (role === 'host') applyPartyFlipHost('host', idx);
+    else {
+      ArcadeAudio.play('flip');
+      ArcadeUI.vibrate(12);
+      session.send('cfp:flip', { idx: idx });
+    }
+  }
+
+  function applyPartyState(st) {
+    if (!st) return;
+    var prev = pf;
+    pf = {
+      deck: (st.deck || []).slice(), matched: (st.matched || []).slice(), flipped: (st.flipped || []).slice(),
+      turn: st.turn, order: (st.order || []).slice(), score: copyObj(st.score || {}),
+      locked: !!st.locked, done: !!st.done, ranking: st.ranking || (prev ? prev.ranking : null), winnerId: st.winnerId || null
+    };
+    updatePartyCards(); updatePartyHud();
+    if (pf.done) {
+      if (battlePhase !== 'done') battlePhase = 'done';
+      return;
+    }
+    if (battlePhase === 'paused') battlePhase = 'playing';
+  }
+
+  function showPartyFinal(ranking, winnerId) {
+    var myId = session.me.id;
+    var myRank = 1;
+    ranking.forEach(function (r) { if (r.id === myId) myRank = r.rank; });
+    var medals = ['🥇', '🥈', '🥉'];
+    var html = '<div class="mp-final-rank">';
+    ranking.forEach(function (r, i) {
+      html += '<div class="mp-final-row' + (r.id === myId ? ' me' : '') + '"><span>' + (i < 3 ? medals[i] : (i + 1)) + '</span>' +
+        '<span class="mfr-dot" style="background:' + ArcadeUI.esc(r.color) + '">' + ArcadeUI.esc(r.avatar || '') + '</span>' +
+        '<b>' + ArcadeUI.esc(r.name) + '</b><span>' + r.score + '쌍</span></div>';
+    });
+    html += '</div><div class="result-line small">🍬 별사탕 ' + BATTLE_PAIRS + '쌍 완성!</div>';
+    var buttons = [];
+    if (role === 'host') {
+      buttons.push({ label: '🔁 다시 대결', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { hostStartPartyMatch(); }, 60); } });
+    } else {
+      buttons.push({ label: '🔁 다시 대결 요청', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; if (session) { session.send('cfp:rematch', {}); ArcadeUI.toast('다시 대결을 요청했어요! 🍬'); } } });
+    }
+    buttons.push({ label: '🏠 게임 메뉴로', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } });
+    currentModal = ArcadeUI.modal({
+      icon: winnerId === myId ? '🏆' : (winnerId ? '👏' : '🤝'),
+      title: winnerId === myId ? '별사탕 승리! 1위예요!' : (winnerId ? myRank + '위! 잘했어요!' : '🤝 무승부예요! 다 같이 잘했어요!'),
+      subtitle: '별사탕 ' + BATTLE_PAIRS + '쌍 · ' + ranking.length + '명 기억력 대결',
+      html: html,
+      buttons: buttons,
+      dismissible: false
+    });
+    if (winnerId === myId) { ArcadeAudio.play('win'); ArcadeUI.confetti(44); }
+    else ArcadeAudio.play('connect');
+  }
+
+  function onPartyMessage(msg) {
+    if (!session || session.closed) return;
+    var t = msg.type, data = msg.data || {};
+    if (role === 'host') {
+      if (t === 'cfp:flip') { if (battlePhase === 'playing') applyPartyFlipHost(msg.from, Number(data.idx)); }
+      else if (t === 'cfp:rematch') { if (partyMode === 'party' && pf && pf.done) { closeCurrentModal(); hostStartPartyMatch(); } }
+      return;
+    }
+    if (t === 'cfp:start') {
+      clearTimers(); closeCurrentModal();
+      battleResultShown = false;
+      battlePhase = 'playing';
+      pf = { deck: (data.deck || []).slice(), matched: new Array((data.deck || []).length).fill(false), flipped: [], turn: data.turn, order: (data.order || []).slice(), score: {}, locked: false, done: false, ranking: null, winnerId: null };
+      (data.order || []).forEach(function (id) { pf.score[id] = 0; });
+      buildCards(pf.deck, 4);
+      updatePartyCards(); updatePartyHud();
+      candyTipEl.className = 'candy-tip';
+      candyTipEl.textContent = '💡 짝을 맞추면 한 번 더! 틀리면 다음 친구 차례가 돼요!';
+      ArcadeAudio.play('tick');
+    } else if (t === 'cfp:state') {
+      if (data.state) applyPartyState(data.state);
+    } else if (t === 'cfp:over') {
+      if (partyMode === 'party' && data.ranking) showPartyFinal(data.ranking, data.winnerId);
+    }
+  }
+
   /* ----------------------- 2인 대결 ----------------------- */
   function openLobby2P() {
     stagePanel.classList.add('hidden');
@@ -331,7 +662,11 @@
     lobbyCtl = ArcadeMP.openLobby(lobbyBox, {
       gameId: GAME_ID,
       icon: '🍬',
-      onStart: startBattleFromLobby,
+      onStart: function (s) {
+        if (s.roomMode === 'cheer') return openPartyFromLobby(s, 'cheer');
+        if (s.getPlayers().length <= 2) return startBattleFromLobby(s);
+        return openPartyFromLobby(s, 'party');
+      },
       onCancel: function () { lobbyCtl = null; lobbyWrap.classList.add('hidden'); }
     });
   }
@@ -525,6 +860,7 @@
   }
 
   function onCardClickBattle(idx) {
+    if (mode === 'party') { onCardClickParty(idx); return; }
     if (mode !== 'battle' || battlePhase !== 'playing' || !cfState || cfState.done || cfState.locked) return;
     if (!session || session.closed) return;
     if (!session.peerOnline) { ArcadeAudio.play('bump'); return; }
@@ -707,6 +1043,9 @@
         flipped: soloFlipped.slice(), misses: soloMisses, pairs: soloPairs,
         matchedCount: soloMatched.filter(function (x) { return !!x; }).length,
         deck: soloDeck.slice(), battlePhase: battlePhase, battleResultShown: battleResultShown,
+        partyMode: partyMode, partyActive: party ? !!party.active : false,
+        pf: pf ? { turn: pf.turn, order: pf.order.slice(), score: copyObj(pf.score), locked: pf.locked, done: pf.done, matched: pf.matched.slice(), flipped: pf.flipped.slice(), deck: pf.deck.slice(), winnerId: pf.winnerId } : null,
+        gauge: cheerKit ? cheerKit.getGauge() : null, playerCount: session ? session.getPlayers().length : 0,
         cf: cfState ? {
           turn: cfState.turn, score: { host: cfState.score.host, guest: cfState.score.guest },
           locked: cfState.locked, done: cfState.done, flipped: cfState.flipped.slice(),

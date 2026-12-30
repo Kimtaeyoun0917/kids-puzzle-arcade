@@ -31,6 +31,14 @@
   var lobbyCtl = null;
   var playBarCtl = null;
   var currentModal = null;
+  // v1.3.0: 3~6인 파티 모드 / 💖 응원 모드
+  var partyMode = null;   // null | 'party' | 'cheer'
+  var party = null;
+  var lbCtl = null;
+  var cheerKit = null;
+  var partyGoAt = 0;
+  var partyMyTapped = false;
+  var partyMyFalse = false;
 
   /* ----------------------- 타이머 유틸 ----------------------- */
   function after(fn, ms) {
@@ -124,6 +132,8 @@
 
   function cleanupSession() {
     if (playBarCtl) { try { playBarCtl.destroy(); } catch (e) {} playBarCtl = null; }
+    if (lbCtl) { try { lbCtl.destroy(); } catch (e) {} lbCtl = null; }
+    if (cheerKit) { try { cheerKit.destroy(); } catch (e) {} cheerKit = null; }
     if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} lobbyCtl = null; }
     if (session) { try { session.leave(); } catch (e) {} session = null; }
   }
@@ -134,6 +144,7 @@
     inPlay = false;
     matchOver = false;
     phase = 'idle';
+    party = null; partyMode = null;
     cleanupSession();
     playBarEl.innerHTML = '';
     playEl.classList.add('hidden');
@@ -166,6 +177,9 @@
     playBarEl.innerHTML = '';
     mode = '1p';
     level = lv;
+    party = null; partyMode = null;
+    var duelEl = document.querySelector('.duel-board');
+    if (duelEl) duelEl.classList.remove('hidden');
     match = { need: 2, me: 0, opp: 0, round: 0 };
     matchOver = false;
     var saved = ArcadeStorage.getPlayer();
@@ -347,7 +361,11 @@
     lobbyCtl = ArcadeMP.openLobby(lobbyBox, {
       gameId: GAME_ID,
       icon: '⚡',
-      onStart: onLobbyStart,
+      onStart: function (s) {
+        if (s.roomMode === 'cheer') return openPartyFromLobby(s, 'cheer');
+        if (s.getPlayers().length <= 2) return onLobbyStart(s);
+        return openPartyFromLobby(s, 'party');
+      },
       onCancel: function () {
         lobbyCtl = null;
         lobbyWrap.classList.add('hidden');
@@ -359,6 +377,9 @@
     session = s;
     role = s.role;
     mode = '2p';
+    party = null; partyMode = null;
+    var duelEl = document.querySelector('.duel-board');
+    if (duelEl) duelEl.classList.remove('hidden');
     matchOver = false;
     match = { need: 2, me: 0, opp: 0, round: 0 };
     hostScore = { host: 0, guest: 0 };
@@ -738,10 +759,379 @@
     }
   }
 
+  /* ----------------------- v1.3.0: 3~6인 파티 / 💖 응원 모드 ----------------------- */
+  function copyObj(o) { var r = {}; for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k]; return r; }
+
+  function buildPartyRanking() {
+    var ps = session.getPlayers();
+    var arr = ps.map(function (p) { return { id: p.id, name: p.name, color: p.color, avatar: p.avatar, score: party.totals[p.id] || 0 }; });
+    arr.sort(function (a, b) { return b.score - a.score; });
+    arr.forEach(function (r, i) { r.rank = i + 1; });
+    return arr;
+  }
+
+  function updatePartyUi() {
+    if (!party) return;
+    if (partyMode === 'cheer') {
+      roundLabel.textContent = '💖 응원 모드 ' + Math.min(party.round, party.totalRounds) + '/' + party.totalRounds;
+      if (roundDots) roundDots.innerHTML = '<span>💖</span>';
+      return;
+    }
+    var ps = session ? session.getPlayers() : [];
+    var maxT = 1;
+    ps.forEach(function (p) { maxT = Math.max(maxT, party.totals[p.id] || 0); });
+    var rows = ps.map(function (p) {
+      var v = party.totals[p.id] || 0;
+      return { id: p.id, value: Math.round(v / maxT * 100), text: v + '점', sub: '라운드 ' + party.round + '/' + party.totalRounds };
+    });
+    rows.sort(function (a, b) { return b.value - a.value; });
+    if (lbCtl) lbCtl.update(rows);
+    roundLabel.textContent = '라운드 ' + party.round + '/' + party.totalRounds;
+    if (roundDots) roundDots.innerHTML = '<span>🏆</span><span class="sep">5판 합산</span>';
+  }
+
+  function openPartyFromLobby(s, kind) {
+    partyMode = kind;
+    session = s; role = s.role; mode = 'party';
+    partyGoAt = 0; partyMyTapped = false; partyMyFalse = false;
+    players.me = { name: s.me.name, color: s.me.color };
+    matchOver = false;
+    party = { active: false, totalRounds: 5, round: 0, totals: {}, roundData: null };
+    s.getPlayers().forEach(function (p) { party.totals[p.id] = 0; });
+    lobbyWrap.classList.add('hidden');
+    showPlayScreen();
+    playBarCtl = ArcadeMP.mountPlayBar(playBarEl, s, { onLeave: confirmExit });
+    var duel = document.querySelector('.duel-board');
+    if (duel) duel.classList.add('hidden');
+    if (partyMode === 'cheer') {
+      cheerKit = ArcadeMP.createCheerKit(s, {
+        container: playBarEl,
+        title: '⚡ 별빛 찰나 응원 모드',
+        panelTitle: '💖 우리 팀 별빛 게이지',
+        goalLabel: '다섯 판 반응 속도를 모두 함께 모아 100%를 채워요! 승패는 없어요',
+        onFinish: function () { party.active = false; clearTimers(); },
+        onRestart: function () { hostStartPartyMatch(); },
+        onExit: function () { exitToMenu(false); }
+      });
+      tipPill.textContent = '💖 모두 함께! 반응 속도를 모아요 (보라색 가짜 신호 조심)';
+    } else {
+      lbCtl = ArcadeMP.mountLeaderboard(playBarEl, s, { title: '🏆 실시간 순위 (5판 점수 합산)' });
+      tipPill.textContent = '🏆 5판 점수 합산! 먼저 톡 누른 사람이 점수를 많이 받아요 (가짜 신호 조심)';
+    }
+    updatePartyUi();
+    s.on('message', onPartyMessage);
+    s.on('peerBye', function (d) {
+      if (role === 'guest' && d && d.id === 'host') {
+        clearTimers(); if (party) party.active = false;
+        closeCurrentModal();
+        currentModal = ArcadeUI.modal({
+          icon: '😢', title: '호스트가 나갔어요', subtitle: '방장이 나가서 게임을 계속할 수 없어요.',
+          buttons: [{ label: '🎮 게임 메뉴로', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } }],
+          dismissible: false
+        });
+      } else if (role === 'host') {
+        ArcadeUI.toast((d && d.name ? d.name + ' 님이 나갔어요. ' : '한 명이 나갔어요. ') + '나머지 친구들과 계속해요!', 1900);
+        updatePartyUi();
+      }
+    });
+    s.on('peerJoin', function (d) { if (d && d.reconnected) ArcadeUI.toast('다시 연결됐어요! 🎉', 1400); });
+    s.on('error', function (e) { if (inPlay) ArcadeUI.toast(ArcadeMP.errorMessageFor(e)); });
+    if (role === 'host') {
+      after(function () { if (session && !session.closed) hostStartPartyMatch(); }, 400);
+    } else {
+      phase = 'waiting';
+      setArenaPhase('waiting', '곧 시작...', '호스트가 시작하길 기다리는 중...');
+    }
+  }
+
+  function hostStartPartyMatch() {
+    if (!session || session.closed || role !== 'host') return;
+    clearTimers(); closeCurrentModal();
+    var ps = session.getPlayers();
+    party.totals = {};
+    ps.forEach(function (p) { party.totals[p.id] = 0; });
+    party.round = 0; party.active = true;
+    if (partyMode === 'cheer' && cheerKit) cheerKit.reset();
+    session.send('srp:start', { totalRounds: party.totalRounds, cheer: partyMode === 'cheer' });
+    phase = 'waiting';
+    setArenaPhase('waiting', '곧 시작...', '첫 판을 준비해요!');
+    updatePartyUi();
+    after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 350);
+  }
+
+  function hostStartPartyRound(isReplay) {
+    if (!session || session.closed || role !== 'host' || !party || !party.active) return;
+    clearTimers();
+    if (!isReplay) party.round++;
+    var hasFake = party.round >= 2 && Math.random() < 0.34;
+    party.roundData = { goAt: 0, taps: {}, falseIds: {}, settled: false, settleTimer: null, goTimeout: null };
+    phase = 'waiting';
+    setArenaPhase('waiting', '준비...', hasFake ? '보라색 가짜 신호 조심! 누르지 마!' : '별이 번쩍일 때까지 기다려요!');
+    updatePartyUi();
+    session.send('srp:round', { round: party.round, totalRounds: party.totalRounds, hasFake: hasFake, replay: !!isReplay, cheer: partyMode === 'cheer' });
+    ArcadeAudio.play('tick');
+    var d1 = 1400 + Math.random() * 1700;
+    if (hasFake) after(function () { if (party.active && phase === 'waiting') hostPartyFake(); }, d1);
+    else after(function () { if (party.active && phase === 'waiting') hostPartyGo(); }, d1);
+  }
+
+  function hostPartyFake() {
+    if (!party || !party.active) return;
+    setArenaPhase('fake', '아니야! ✖', '가짜 신호예요! 누르면 안 돼요 😆');
+    ArcadeAudio.play('fake');
+    ArcadeUI.vibrate([25, 30, 25]);
+    session.send('srp:signal', { kind: 'fake' });
+    after(function () {
+      if (phase !== 'fake' || !party.active) return;
+      setArenaPhase('waiting', '준비...', '진짜 신호는 아직!');
+      session.send('srp:signal', { kind: 'fakeEnd' });
+      var d2 = 700 + Math.random() * 900;
+      after(function () { if (party.active && phase === 'waiting') hostPartyGo(); }, d2);
+    }, 680);
+  }
+
+  function hostPartyGo() {
+    if (!party || !party.active) return;
+    party.roundData.goAt = performance.now();
+    party.roundData.taps = {};
+    party.roundData.falseIds = {};
+    party.roundData.settled = false;
+    setArenaPhase('go', '지금!!', '화면을 톡!!');
+    ArcadeAudio.play('go');
+    ArcadeUI.vibrate([35, 25, 55]);
+    session.send('srp:signal', { kind: 'go' });
+    party.roundData.goTimeout = after(function () { hostPartyResolveRound(); }, 3200);
+  }
+
+  function hostPartyTap(who, kind, ms) {
+    if (!party || !party.active || !party.roundData || party.roundData.settled) return;
+    var rd = party.roundData;
+    if (kind === 'false') rd.falseIds[who] = true;
+    else if (typeof ms === 'number' && !rd.goAt) return;
+    else if (typeof ms === 'number') rd.taps[who] = Math.max(0, Math.round(ms));
+    if (rd.goAt) {
+      var total = session.getPlayers().length;
+      var got = Object.keys(rd.taps).length + Object.keys(rd.falseIds).length;
+      if (got >= total && !rd.settleTimer) {
+        rd.settleTimer = after(function () { hostPartyResolveRound(); }, 300);
+      }
+    }
+  }
+
+  function hostPartyResolveRound() {
+    if (!party || !party.active || !party.roundData || party.roundData.settled) return;
+    var rd = party.roundData;
+    rd.settled = true;
+    if (rd.settleTimer) clearTimeout(rd.settleTimer);
+    if (rd.goTimeout) clearTimeout(rd.goTimeout);
+    var ps = session.getPlayers();
+    var ids = ps.map(function (p) { return p.id; });
+    var n = Math.max(1, ids.length);
+    var valid = [];
+    ids.forEach(function (id) { if (typeof rd.taps[id] === 'number') valid.push({ id: id, ms: rd.taps[id] }); });
+    valid.sort(function (a, b) { return a.ms - b.ms; });
+    var rows = []; var used = {};
+    valid.forEach(function (v, i) { used[v.id] = true; rows.push({ id: v.id, ms: v.ms, pts: n - i, false: false, rank: i + 1 }); });
+    ids.forEach(function (id) { if (!used[id]) rows.push({ id: id, ms: null, pts: 0, false: !!rd.falseIds[id], rank: null }); });
+    rows.sort(function (a, b) { if (a.rank && b.rank) return a.rank - b.rank; if (a.rank) return -1; if (b.rank) return 1; return 0; });
+    var data;
+    if (partyMode === 'cheer') {
+      rows.forEach(function (r) {
+        var contrib = r.ms === null ? 15 : Math.max(25, Math.round(100 - Math.max(0, (r.ms - 150)) * 0.11));
+        party.totals[r.id] = (party.totals[r.id] || 0) + contrib;
+        r.contrib = contrib;
+      });
+      data = { round: party.round, totalRounds: party.totalRounds, cheer: true, rows: rows, totals: copyObj(party.totals), matchOver: false };
+      var target = party.totalRounds * 70;
+      ids.forEach(function (id) {
+        var pct = Math.min(100, Math.round((party.totals[id] || 0) / target * 100));
+        if (cheerKit) cheerKit.setPlayerProgress(id, pct);
+      });
+    } else {
+      rows.forEach(function (r) { party.totals[r.id] = (party.totals[r.id] || 0) + (r.pts || 0); });
+      var over = party.round >= party.totalRounds;
+      data = { round: party.round, totalRounds: party.totalRounds, cheer: false, rows: rows, totals: copyObj(party.totals), matchOver: over };
+      if (over) data.finalRanking = buildPartyRanking();
+    }
+    session.send('srp:result', data);
+    applyPartyResult(data);
+    if (partyMode === 'cheer') {
+      if (cheerKit && cheerKit.isFinished()) { party.active = false; return; }
+      if (party.round >= party.totalRounds) {
+        party.active = false;
+        after(function () { if (cheerKit && !cheerKit.isFinished()) cheerKit.finish(); }, 1500);
+        return;
+      }
+      after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 1700);
+    } else if (!data.matchOver) {
+      after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 1700);
+    } else {
+      party.active = false;
+    }
+  }
+
+  function applyPartyResult(data) {
+    if (!inPlay || !party) return;
+    clearTimers();
+    party.round = data.round || party.round;
+    if (data.totals) party.totals = data.totals;
+    var myId = session ? session.me.id : 'host';
+    var myRow = null;
+    (data.rows || []).forEach(function (r) { if (r.id === myId) myRow = r; });
+    phase = 'result';
+    updatePartyUi();
+    if (data.cheer) {
+      var cmsg = myRow && myRow.ms !== null ? '👏 좋았어요! +' + myRow.contrib : '💪 괜찮아요! 다음 판에 또!';
+      var csub = myRow && myRow.ms !== null ? ('내 기록 ' + fmtSec(myRow.ms)) : (myRow && myRow.false ? '앗! 일찍 눌렀어요 😅' : '아직 신호 전이었어요');
+      setArenaPhase('result-win', cmsg, csub);
+      ArcadeAudio.play('star');
+      after(function () {
+        if (!party || party.active === false) return;
+        if (data.round >= data.totalRounds) {
+          setArenaPhase('waiting', '🎉 다 함께 완주했어요!', '결과를 모으는 중...');
+        } else {
+          phase = 'waiting';
+          setArenaPhase('waiting', '다음 판 준비 중...', '곧 신호가 와요!');
+        }
+      }, 1400);
+      return;
+    }
+    var rank = myRow ? myRow.rank : null;
+    if (rank === 1) {
+      setArenaPhase('result-win', '🥇 1위! ⚡', '내 기록 ' + fmtSec(myRow.ms) + ' · +' + myRow.pts + '점');
+      ArcadeAudio.play('star');
+      ArcadeUI.vibrate(40);
+    } else if (rank) {
+      setArenaPhase('result-lose', '👏 ' + rank + '위!', '내 기록 ' + fmtSec(myRow.ms) + ' · +' + myRow.pts + '점');
+      ArcadeAudio.play('tick');
+    } else {
+      setArenaPhase('result-lose', '아직 신호 전!', '이번 판은 0점이에요');
+      ArcadeAudio.play('lose');
+    }
+    after(function () {
+      if (data.matchOver) {
+        showPartyFinal(data);
+      } else if (role === 'guest') {
+        phase = 'waiting';
+        setArenaPhase('waiting', '다음 판 준비 중...', '호스트가 다음 판을 준비해요');
+      }
+    }, 1700);
+  }
+
+  function showPartyFinal(data) {
+    var ranking = data.finalRanking || buildPartyRanking();
+    var myId = session.me.id;
+    var myRank = 1;
+    ranking.forEach(function (r) { if (r.id === myId) myRank = r.rank; });
+    var medals = ['🥇', '🥈', '🥉'];
+    var html = '<div class="mp-final-rank">';
+    ranking.forEach(function (r, i) {
+      html += '<div class="mp-final-row' + (r.id === myId ? ' me' : '') + '"><span>' + (i < 3 ? medals[i] : (i + 1)) + '</span>' +
+        '<span class="mfr-dot" style="background:' + ArcadeUI.esc(r.color) + '">' + ArcadeUI.esc(r.avatar || '') + '</span>' +
+        '<b>' + ArcadeUI.esc(r.name) + '</b><span>' + r.score + '점</span></div>';
+    });
+    html += '</div>';
+    var buttons = [];
+    if (role === 'host') {
+      buttons.push({ label: '🔁 다시 대결', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { hostStartPartyMatch(); }, 60); } });
+    } else {
+      buttons.push({ label: '🔁 다시 대결 요청', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; if (session) { session.send('srp:rematch', {}); ArcadeUI.toast('다시 대결을 요청했어요! ⚡'); } } });
+    }
+    buttons.push({ label: '🏠 게임 메뉴로', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } });
+    currentModal = ArcadeUI.modal({
+      icon: myRank === 1 ? '🏆' : '👏',
+      title: myRank === 1 ? '별빛 승리! 1위예요!' : myRank + '위! 잘했어요!',
+      subtitle: '5판 점수 합산 · ' + ranking.length + '명 실시간 대결',
+      html: html,
+      buttons: buttons,
+      dismissible: false
+    });
+    if (myRank === 1) { ArcadeAudio.play('win'); ArcadeUI.confetti(48); }
+    else ArcadeAudio.play('connect');
+  }
+
+  function onPartyMessage(msg) {
+    if (!session || session.closed || !party) return;
+    var t = msg.type, data = msg.data || {};
+    if (role === 'host') {
+      if (t === 'srp:tap') hostPartyTap(msg.from, data.kind, data.ms);
+      else if (t === 'srp:rematch') {
+        if (partyMode === 'party' && !party.active) { closeCurrentModal(); hostStartPartyMatch(); }
+      }
+      return;
+    }
+    if (t === 'srp:start') {
+      clearTimers(); closeCurrentModal();
+      party.round = 0; party.totals = {}; party.totalRounds = data.totalRounds || 5; party.active = true;
+      phase = 'waiting';
+      setArenaPhase('waiting', '곧 시작...', '첫 판을 준비해요!');
+      updatePartyUi();
+    } else if (t === 'srp:round') {
+      clearTimers();
+      party.round = data.round || party.round;
+      partyMyTapped = false; partyMyFalse = false;
+      phase = 'waiting';
+      setArenaPhase('waiting', '준비...', data.hasFake ? '보라색 가짜 신호 조심! 누르지 마!' : '별이 번쩍일 때까지 기다려요!');
+      updatePartyUi();
+      ArcadeAudio.play('tick');
+    } else if (t === 'srp:signal') {
+      if (data.kind === 'fake') {
+        setArenaPhase('fake', '아니야! ✖', '가짜 신호예요! 누르면 안 돼요 😆');
+        ArcadeAudio.play('fake'); ArcadeUI.vibrate([25, 30, 25]);
+      } else if (data.kind === 'fakeEnd') {
+        setArenaPhase('waiting', '준비...', '진짜 신호는 아직!');
+      } else if (data.kind === 'go') {
+        partyGoAt = performance.now();
+        partyMyTapped = false; partyMyFalse = false;
+        setArenaPhase('go', '지금!!', '화면을 톡!!');
+        ArcadeAudio.play('go'); ArcadeUI.vibrate([35, 25, 55]);
+      }
+    } else if (t === 'srp:result') {
+      applyPartyResult(data);
+    }
+  }
+
+  function tapHostParty() {
+    if (!party || !party.active || !party.roundData) return;
+    if (phase === 'waiting' || phase === 'fake') {
+      if (party.roundData.falseIds.host) return;
+      hostPartyTap('host', 'false');
+      ArcadeAudio.play('fake');
+      ArcadeUI.toast('앗! 아직 신호 전이었어요! 이번 판은 0점 😅', 1400);
+    } else if (phase === 'go') {
+      if (typeof party.roundData.taps.host === 'number') return;
+      var ms = Math.round(performance.now() - party.roundData.goAt);
+      hostPartyTap('host', 'go', ms);
+      phase = 'tapped';
+      setArenaPhase('go', '눌렀어요! ⚡', fmtSec(ms) + ' · 기다리는 중...');
+      ArcadeAudio.play('star');
+    }
+  }
+
+  function tapGuestParty() {
+    if (!session || session.closed) return;
+    if (phase === 'waiting' || phase === 'fake') {
+      if (partyMyFalse) return;
+      partyMyFalse = true;
+      ArcadeAudio.play('fake');
+      ArcadeUI.toast('앗! 아직 신호 전이었어요! 이번 판은 0점 😅', 1400);
+      session.send('srp:tap', { kind: 'false' });
+    } else if (phase === 'go') {
+      if (partyMyTapped) return;
+      partyMyTapped = true;
+      var ms = Math.round(performance.now() - partyGoAt);
+      phase = 'tapped';
+      setArenaPhase('go', '눌렀어요! ⚡', fmtSec(ms) + ' · 결과를 기다리는 중...');
+      ArcadeAudio.play('star');
+      session.send('srp:tap', { kind: 'go', ms: ms });
+    }
+  }
+
   /* ----------------------- 입력 ----------------------- */
   function handleTap() {
     if (!inPlay || matchOver) return;
     if (mode === '1p') tap1P();
+    else if (mode === 'party') { if (role === 'host') tapHostParty(); else tapGuestParty(); }
     else if (role === 'host') tapHost2P();
     else tapGuest2P();
   }
@@ -812,7 +1202,10 @@
   // 검증용 읽기 전용 디버그
   window.__srDebug = {
     getState: function () {
-      return { mode: mode, level: level, phase: phase, inPlay: inPlay, matchOver: matchOver, role: role, match: { me: match.me, opp: match.opp, round: match.round } };
+      return { mode: mode, level: level, phase: phase, inPlay: inPlay, matchOver: matchOver, role: role, match: { me: match.me, opp: match.opp, round: match.round },
+        partyMode: partyMode, partyActive: party ? !!party.active : false, partyRound: party ? party.round : 0,
+        partyTotals: party ? copyObj(party.totals) : {}, gauge: cheerKit ? cheerKit.getGauge() : null,
+        playerCount: session ? session.getPlayers().length : 0 };
     }
   };
 })();

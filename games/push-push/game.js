@@ -26,6 +26,11 @@
   var currentModal = null;
   var coopStage = 0;
   var coopPlayers = { host: { name: '아이1', color: '#ff6fa8' }, guest: { name: '아이2', color: '#4f9dff' } };
+  // v1.3.0: 3~6인 파티 / 💖 응원 모드 (각자 같은 스테이지를 풀어 점수/진행률을 모아요)
+  var partyMode = null; // null | 'party' | 'cheer'
+  var party = null;
+  var lbCtl = null;
+  var cheerKit = null;
   var boxEls = [];
   var playerEls = [];
   var cellEls = {};
@@ -255,7 +260,7 @@
     }
     for (var p = 0; p < st.players.length; p++) {
       var pl = st.players[p];
-      var isLocal = (mode === '1p' && p === 0) || (mode === 'coop' && ((role === 'host' && p === 0) || (role === 'guest' && p === 1)));
+      var isLocal = (mode === '1p' && p === 0) || (mode === 'coop' && ((role === 'host' && p === 0) || (role === 'guest' && p === 1))) || (mode === 'party' && p === 0);
       html += '<div class="entity player ' + colorClass(pl.color) + (isLocal ? ' local' : '') + '" data-player="' + p + '">' +
         '<span class="p-tag">' + ArcadeUI.esc(pl.name) + '</span>' +
         '<div class="blob ' + colorClass(pl.color) + '"><i class="eye l"></i><i class="eye r"></i><i class="cheek l"></i><i class="cheek r"></i><i class="mouth"></i></div>' +
@@ -329,9 +334,9 @@
 
   function updateHud(st) {
     if (!st) return;
-    var total = mode === '1p' ? levels.single.length : levels.coop.length;
-    var idx = mode === '1p' ? stageIdx : coopStage;
-    hudStage.textContent = (mode === '1p' ? '스테이지 ' : '협동 ') + (idx + 1) + '/' + total;
+    var total = mode === '1p' ? levels.single.length : (mode === 'party' ? (party ? party.totalRounds : 3) : levels.coop.length);
+    var idx = mode === '1p' ? stageIdx : (mode === 'party' ? Math.max(0, (party ? party.round : 1) - 1) : coopStage);
+    hudStage.textContent = (mode === '1p' ? '스테이지 ' : (mode === 'party' ? '🌟 함께 ' : '협동 ')) + (idx + 1) + '/' + total;
     hudMoves.textContent = '이동 ' + st.moves;
     var onGoal = 0;
     for (var i = 0; i < st.boxes.length; i++) if (st.goals[keyOf(st.boxes[i].r, st.boxes[i].c)]) onGoal++;
@@ -420,6 +425,8 @@
 
   function cleanupSession() {
     if (playBarCtl) { try { playBarCtl.destroy(); } catch (e) {} playBarCtl = null; }
+    if (lbCtl) { try { lbCtl.destroy(); } catch (e) {} lbCtl = null; }
+    if (cheerKit) { try { cheerKit.destroy(); } catch (e) {} cheerKit = null; }
     if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} lobbyCtl = null; }
     if (session) { try { session.leave(); } catch (e) {} session = null; }
   }
@@ -428,6 +435,7 @@
     clearTimers();
     closeCurrentModal();
     phase = 'idle';
+    party = null; partyMode = null;
     cleanupSession();
     playBarEl.innerHTML = '';
     playEl.classList.add('hidden');
@@ -538,9 +546,354 @@
     lobbyCtl = ArcadeMP.openLobby(lobbyBox, {
       gameId: GAME_ID,
       icon: '🤝',
-      onStart: startCoopFromLobby,
+      onStart: function (s) {
+        if (s.roomMode === 'cheer') return openPartyFromLobby(s, 'cheer');
+        if (s.getPlayers().length <= 2) return startCoopFromLobby(s);
+        return openPartyFromLobby(s, 'party');
+      },
       onCancel: function () { lobbyCtl = null; lobbyWrap.classList.add('hidden'); }
     });
+  }
+
+  /* ----------------------- v1.3.0: 3~6인 함께 풀기 / 💖 응원 모드 ----------------------- */
+  function copyObj(o) { var r = {}; for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k]; return r; }
+  var PARTY_STAGE_SEQ = [0, 1, 2];
+
+  function buildPartyRanking() {
+    var ps = session.getPlayers();
+    var arr = ps.map(function (p) { return { id: p.id, name: p.name, color: p.color, avatar: p.avatar, score: party.totals[p.id] || 0 }; });
+    arr.sort(function (a, b) { return b.score - a.score; });
+    arr.forEach(function (r, i) { r.rank = i + 1; });
+    return arr;
+  }
+
+  function updatePartyUi() {
+    if (!party) return;
+    var ps = session ? session.getPlayers() : [];
+    var rows = ps.map(function (p) {
+      var pr = party.progress[p.id] || { pct: 0, done: false };
+      var pct = pr.done ? 100 : Math.max(0, Math.min(100, Number(pr.pct) || 0));
+      var tot = party.totals[p.id] || 0;
+      return { id: p.id, value: pct, text: pr.done ? '완성!' : Math.round(pct) + '%', sub: '누적 ' + tot + '점 · 라운드 ' + party.round + '/' + party.totalRounds };
+    });
+    rows.sort(function (a, b) { return (Number(b.value) || 0) - (Number(a.value) || 0); });
+    if (lbCtl) lbCtl.update(rows);
+  }
+
+  function openPartyFromLobby(s, kind) {
+    partyMode = kind;
+    session = s; role = s.role; mode = 'party';
+    party = { active: false, totalRounds: PARTY_STAGE_SEQ.length, round: 0, progress: {}, totals: {}, orderCounter: 0, roundActive: false, roundTimer: null };
+    s.getPlayers().forEach(function (p) { party.totals[p.id] = 0; party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; });
+    phase = 'waiting'; state = null; history = []; coopStage = 0; stageIdx = 0;
+    lobbyWrap.classList.add('hidden');
+    showPlayScreen();
+    playBarCtl = ArcadeMP.mountPlayBar(playBarEl, s, { onLeave: confirmExit });
+    coopLineEl.classList.add('hidden');
+    hudStage.textContent = '🌟 함께 1/' + PARTY_STAGE_SEQ.length;
+    hudMoves.textContent = '이동 0';
+    hudGoal.textContent = '상자 0/0';
+    stageNameEl.textContent = role === 'host' ? '준비 중...' : '호스트가 스테이지를 준비 중...';
+    pushTipEl.textContent = partyMode === 'cheer' ? '💖 각자 같은 스테이지를 풀어 우리 팀 별빛 게이지를 채워요!' : '🏁 각자 같은 스테이지를 풀어 누가 먼저 깨는지 겨루어요!';
+    setBoardVisible(false);
+    if (partyMode === 'cheer') {
+      cheerKit = ArcadeMP.createCheerKit(s, {
+        container: playBarEl,
+        title: '📦 푸시푸시 응원 모드',
+        panelTitle: '💖 우리 팀 별빛 게이지',
+        goalLabel: '세 판의 퍼즐 진행률을 모두 함께 모아 100%를 채워요! 승패는 없어요',
+        onFinish: function () { if (party) party.active = false; clearTimers(); },
+        onRestart: function () { hostStartPartyMatch(); },
+        onExit: function () { exitToMenu(false); }
+      });
+    } else {
+      lbCtl = ArcadeMP.mountLeaderboard(playBarEl, s, { title: '🏆 실시간 순위 (진행률 레이스)' });
+    }
+    updatePartyUi();
+    s.on('message', onPartyMessage);
+    s.on('peerBye', function (d) {
+      if (role === 'guest' && d && d.id === 'host') {
+        clearTimers(); if (party) party.active = false;
+        closeCurrentModal();
+        currentModal = ArcadeUI.modal({
+          icon: '😢', title: '호스트가 나갔어요', subtitle: '방장이 나가서 게임을 계속할 수 없어요.',
+          buttons: [{ label: '🎮 게임 메뉴로', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } }],
+          dismissible: false
+        });
+      } else if (role === 'host') {
+        ArcadeUI.toast((d && d.name ? d.name + ' 님이 나갔어요. ' : '한 명이 나갔어요. ') + '나머지 친구들과 계속해요!', 1900);
+        updatePartyUi();
+      }
+    });
+    s.on('peerJoin', function (d) { if (d && d.reconnected) ArcadeUI.toast('다시 연결됐어요! 🎉', 1400); });
+    s.on('error', function (e) { if (playEl && !playEl.classList.contains('hidden')) ArcadeUI.toast(ArcadeMP.errorMessageFor(e)); });
+    if (role === 'host') {
+      after(function tryStart() {
+        if (!session || session.closed) return;
+        if (levelsReady) hostStartPartyMatch();
+        else after(tryStart, 250);
+      }, 300);
+    }
+  }
+
+  function hostStartPartyMatch() {
+    if (!session || session.closed || role !== 'host' || !party || !levelsReady) return;
+    clearTimers(); closeCurrentModal();
+    var ps = session.getPlayers();
+    party.totals = {};
+    ps.forEach(function (p) { party.totals[p.id] = 0; });
+    party.round = 0; party.active = true; party.roundActive = false;
+    if (partyMode === 'cheer' && cheerKit) cheerKit.reset();
+    session.send('ppp:start', { totalRounds: party.totalRounds, cheer: partyMode === 'cheer' });
+    after(function () { if (party && party.active && session && !session.closed) hostStartPartyRound(false); }, 300);
+  }
+
+  function hostStartPartyRound(keepRound) {
+    if (!session || session.closed || role !== 'host' || !party || !party.active) return;
+    clearTimers(); closeCurrentModal();
+    party.round = keepRound ? Math.max(1, party.round) : party.round + 1;
+    var singleIdx = PARTY_STAGE_SEQ[Math.min(party.round - 1, PARTY_STAGE_SEQ.length - 1)];
+    party.progress = {}; party.orderCounter = 0;
+    session.getPlayers().forEach(function (p) { party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; });
+    party.roundActive = true;
+    phase = 'playing';
+    setBoardVisible(true);
+    state = buildSingleState(singleIdx);
+    state.isCoop = false;
+    state.players[0].name = session.me.name;
+    state.players[0].color = session.me.color;
+    history = [];
+    buildBoard(state);
+    updateHud(state);
+    updatePartyUi();
+    session.send('ppp:round', { round: party.round, totalRounds: party.totalRounds, stage: singleIdx, cheer: partyMode === 'cheer' });
+    ArcadeAudio.play('tick');
+    if (party.roundTimer) clearTimeout(party.roundTimer);
+    party.roundTimer = setTimeout(function () { if (party && party.roundActive) hostFinishPartyRound(); }, 60000);
+  }
+
+  function cheerOverallPct(id) {
+    var pr = party.progress[id] || { pct: 0 };
+    var pct = pr.done ? 100 : (Number(pr.pct) || 0);
+    return Math.min(100, Math.round((((party.round - 1) * 100) + pct) / party.totalRounds));
+  }
+
+  function pushPartyStandings() {
+    if (role !== 'host' || !party) return;
+    var ids = session.getPlayers().map(function (p) { return p.id; });
+    var st = ids.map(function (id) {
+      var pr = party.progress[id] || { pct: 0, taps: 0, done: false, order: 0 };
+      return { id: id, pct: pr.pct, taps: pr.taps, done: !!pr.done, order: pr.order };
+    });
+    session.send('ppp:standings', { round: party.round, standings: st, totals: copyObj(party.totals) });
+    updatePartyUi();
+  }
+
+  function hostSetProgress(id, pct, moves) {
+    if (role !== 'host' || !party || !party.roundActive) return;
+    var pr = party.progress[id];
+    if (!pr) { pr = party.progress[id] = { pct: 0, taps: 0, done: false, order: 0 }; }
+    if (pr.done) return;
+    pct = Math.max(0, Math.min(100, Number(pct) || 0));
+    pr.pct = Math.max(pr.pct, pct);
+    pr.taps = Number(moves) || pr.taps;
+    if (pr.pct >= 100) { pr.pct = 100; pr.done = true; pr.order = ++party.orderCounter; }
+    if (partyMode === 'cheer' && cheerKit) cheerKit.setPlayerProgress(id, cheerOverallPct(id));
+    pushPartyStandings();
+    var ids = session.getPlayers().map(function (p) { return p.id; });
+    var allDone = ids.length > 0 && ids.every(function (x) { return party.progress[x] && party.progress[x].done; });
+    if (allDone) {
+      if (party.roundTimer) clearTimeout(party.roundTimer);
+      party.roundTimer = null;
+      after(function () { hostFinishPartyRound(); }, 160);
+    }
+  }
+
+  function hostFinishPartyRound() {
+    if (role !== 'host' || !party || !party.roundActive) return;
+    party.roundActive = false;
+    if (party.roundTimer) clearTimeout(party.roundTimer);
+    var ids = session.getPlayers().map(function (p) { return p.id; });
+    var n = Math.max(1, ids.length);
+    var rows = ids.map(function (id) {
+      var pr = party.progress[id] || { pct: 0, taps: 0, done: false, order: 0 };
+      return { id: id, pct: pr.done ? 100 : pr.pct, taps: pr.taps, done: !!pr.done, order: pr.order };
+    });
+    rows.sort(function (a, b) { if (a.done && b.done) return a.order - b.order; if (a.done) return -1; if (b.done) return 1; return b.pct - a.pct; });
+    rows.forEach(function (r, i) { r.rank = i + 1; r.pts = partyMode === 'cheer' ? 0 : (n - i); });
+    if (partyMode !== 'cheer') rows.forEach(function (r) { party.totals[r.id] = (party.totals[r.id] || 0) + r.pts; });
+    var over = party.round >= party.totalRounds;
+    var data = { round: party.round, totalRounds: party.totalRounds, cheer: partyMode === 'cheer', rows: rows, totals: copyObj(party.totals), matchOver: over && partyMode !== 'cheer' };
+    if (over && partyMode !== 'cheer') data.finalRanking = buildPartyRanking();
+    session.send('ppp:result', data);
+    applyPartyResult(data);
+    if (partyMode === 'cheer') {
+      if (cheerKit && cheerKit.isFinished()) { party.active = false; return; }
+      if (over) {
+        party.active = false;
+        after(function () { if (cheerKit && !cheerKit.isFinished()) cheerKit.finish(); }, 1500);
+        return;
+      }
+      after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 1750);
+    } else if (!data.matchOver) {
+      after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 1750);
+    } else {
+      party.active = false;
+    }
+  }
+
+  function applyPartyResult(data) {
+    if (!party) return;
+    clearTimers();
+    party.round = data.round || party.round;
+    if (data.totals) party.totals = data.totals;
+    if (data.rows) data.rows.forEach(function (r) { if (!party.progress[r.id]) party.progress[r.id] = { pct: 0, taps: 0, done: false, order: 0 }; party.progress[r.id].pct = r.pct; party.progress[r.id].done = !!r.done; });
+    var myId = session ? session.me.id : 'host';
+    var myRow = null;
+    (data.rows || []).forEach(function (r) { if (r.id === myId) myRow = r; });
+    phase = 'cleared';
+    updatePartyUi();
+    if (data.cheer) {
+      ArcadeUI.toast(myRow && myRow.done ? '👏 완성했어요! 함께 만든 별빛!' : '💪 좋아요! 다음 스테이지도 함께!', 1600);
+      if (myRow && myRow.done) { ArcadeAudio.play('complete'); ArcadeUI.confetti(26); }
+    } else {
+      var rank = myRow ? myRow.rank : null;
+      if (rank === 1) {
+        ArcadeAudio.play('star'); ArcadeAudio.play('win'); ArcadeUI.confetti(30); ArcadeUI.vibrate([45, 35, 70]);
+        ArcadeUI.toast('🥇 1위! 가장 먼저 깼어요!', 1700);
+      } else if (rank) {
+        ArcadeAudio.play('tick');
+        ArcadeUI.toast('👏 ' + rank + '위! +' + myRow.pts + '점', 1700);
+      }
+    }
+    after(function () {
+      if (!party) return;
+      if (data.matchOver) showPartyFinal(data);
+    }, 1700);
+  }
+
+  function showPartyFinal(data) {
+    var ranking = data.finalRanking || buildPartyRanking();
+    var myId = session.me.id;
+    var myRank = 1;
+    ranking.forEach(function (r) { if (r.id === myId) myRank = r.rank; });
+    var medals = ['🥇', '🥈', '🥉'];
+    var html = '<div class="mp-final-rank">';
+    ranking.forEach(function (r, i) {
+      html += '<div class="mp-final-row' + (r.id === myId ? ' me' : '') + '"><span>' + (i < 3 ? medals[i] : (i + 1)) + '</span>' +
+        '<span class="mfr-dot" style="background:' + ArcadeUI.esc(r.color) + '">' + ArcadeUI.esc(r.avatar || '') + '</span>' +
+        '<b>' + ArcadeUI.esc(r.name) + '</b><span>' + r.score + '점</span></div>';
+    });
+    html += '</div>';
+    var buttons = [];
+    if (role === 'host') {
+      buttons.push({ label: '🔁 다시 도전', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { hostStartPartyMatch(); }, 60); } });
+    } else {
+      buttons.push({ label: '🔁 다시 도전 요청', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; if (session) { session.send('ppp:rematch', {}); ArcadeUI.toast('다시 함께 도전하자고 요청했어요! 🤝'); } } });
+    }
+    buttons.push({ label: '🏠 게임 메뉴로', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } });
+    currentModal = ArcadeUI.modal({
+      icon: myRank === 1 ? '🏆' : '👏',
+      title: myRank === 1 ? '푸시푸시 1위예요!' : myRank + '위! 잘했어요!',
+      subtitle: '3판 점수 합산 · ' + ranking.length + '명 함께 풀기',
+      html: html,
+      buttons: buttons,
+      dismissible: false
+    });
+    if (myRank === 1) { ArcadeAudio.play('win'); ArcadeUI.confetti(44); }
+    else ArcadeAudio.play('connect');
+  }
+
+  function onPartyMessage(msg) {
+    if (!session || session.closed || !party) return;
+    var t = msg.type, data = msg.data || {};
+    if (role === 'host') {
+      if (t === 'ppp:progress') hostSetProgress(msg.from, data.pct, data.moves);
+      else if (t === 'ppp:restart') { if (phase === 'playing' || phase === 'cleared') hostStartPartyRound(true); }
+      else if (t === 'ppp:rematch') { if (partyMode === 'party' && !party.active) { closeCurrentModal(); hostStartPartyMatch(); } }
+      return;
+    }
+    if (t === 'ppp:start') {
+      clearTimers(); closeCurrentModal();
+      party.round = 0; party.totals = {}; party.totalRounds = data.totalRounds || 3; party.active = true;
+      party.progress = {};
+      session.getPlayers().forEach(function (p) { party.totals[p.id] = 0; party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; });
+      updatePartyUi();
+    } else if (t === 'ppp:round') {
+      clearTimers(); closeCurrentModal();
+      if (!levelsReady || !levels.single[data.stage]) {
+        var iv = setInterval(function () { if (levelsReady && levels.single[data.stage]) { clearInterval(iv); onPartyMessage(msg); } }, 100);
+        return;
+      }
+      party.round = data.round || 1;
+      party.roundActive = true;
+      party.progress = party.progress || {};
+      session.getPlayers().forEach(function (p) { if (!party.progress[p.id]) party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; else { party.progress[p.id].pct = 0; party.progress[p.id].done = false; party.progress[p.id].taps = 0; } });
+      phase = 'playing';
+      setBoardVisible(true);
+      state = buildSingleState(data.stage);
+      state.isCoop = false;
+      state.players[0].name = session.me.name;
+      state.players[0].color = session.me.color;
+      history = [];
+      buildBoard(state);
+      updateHud(state);
+      updatePartyUi();
+      ArcadeAudio.play('tick');
+    } else if (t === 'ppp:standings') {
+      if (data.totals) party.totals = data.totals;
+      (data.standings || []).forEach(function (st) {
+        if (!party.progress[st.id]) party.progress[st.id] = { pct: 0, taps: 0, done: false, order: 0 };
+        party.progress[st.id].pct = st.pct; party.progress[st.id].done = !!st.done; party.progress[st.id].taps = st.taps; party.progress[st.id].order = st.order;
+      });
+      updatePartyUi();
+    } else if (t === 'ppp:result') {
+      party.roundActive = false;
+      applyPartyResult(data);
+    }
+  }
+
+  function handleMoveParty(dr, dc) {
+    if (mode !== 'party' || phase !== 'playing' || !state || !party || !party.roundActive) return;
+    var mine = party.progress[session.me.id];
+    if (mine && mine.done) return;
+    var snap = snapshotOf(state);
+    var res = tryMove(state, 0, dr, dc);
+    if (!res.moved) {
+      ArcadeAudio.play('bump');
+      shakeBoard();
+      return;
+    }
+    history.push(snap);
+    if (history.length > 400) history.shift();
+    feedbackForMove(res);
+    renderEntities(state, res, 0);
+    renderCellsDynamic(state, res.latchedNow);
+    updateHud(state);
+    var goalOn = 0;
+    for (var i = 0; i < state.boxes.length; i++) if (state.goals[keyOf(state.boxes[i].r, state.boxes[i].c)]) goalOn++;
+    var pct = res.complete ? 100 : Math.min(95, Math.round(goalOn / Math.max(1, state.boxes.length) * 95));
+    if (!res.complete && pct < 5) pct = 5;
+    reportPartyProgress(pct, state.moves);
+    if (res.complete) {
+      ArcadeAudio.play('complete');
+      ArcadeUI.confetti(26);
+      ArcadeUI.vibrate([45, 35, 70]);
+    }
+  }
+
+  function reportPartyProgress(pct, moves) {
+    if (!party || !party.roundActive) return;
+    var myId = session.me.id;
+    if (role === 'host') {
+      hostSetProgress('host', pct, moves);
+    } else {
+      var pr = party.progress[myId] || { pct: 0, done: false };
+      if (pr.done) return;
+      pr.pct = Math.max(pr.pct || 0, pct); pr.taps = moves; if (pct >= 100) pr.done = true;
+      updatePartyUi();
+      session.send('ppp:progress', { pct: pct, moves: moves });
+    }
   }
 
   function startCoopFromLobby(s) {
@@ -809,12 +1162,13 @@
   /* ----------------------- 입력 ----------------------- */
   function handleInput(dr, dc) {
     if (mode === '1p') handleMove1P(dr, dc);
+    else if (mode === 'party') handleMoveParty(dr, dc);
     else if (role === 'host') handleMoveCoopHost(dr, dc);
     else handleMoveCoopGuest(dr, dc);
   }
 
   function onUndo() {
-    if (mode === '1p') undo1P();
+    if (mode === '1p' || mode === 'party') undo1P();
     else if (role === 'host') hostUndoCoop();
     else if (phase === 'playing' && session && session.peerOnline) session.send('pp:undo', {});
   }
@@ -823,6 +1177,9 @@
     if (mode === '1p') {
       if (!levelsReady) return;
       startStage1P(stageIdx);
+    } else if (mode === 'party') {
+      if (role === 'host') hostStartPartyRound(true);
+      else if (session) { session.send('ppp:restart', {}); ArcadeUI.toast('다시 시작을 요청했어요!', 1300); }
     } else if (role === 'host') {
       hostLoadCoopStage(coopStage);
     } else if (session && session.peerOnline) {
@@ -926,9 +1283,14 @@
         moves: state ? state.moves : 0, latched: state ? !!state.latched : false,
         boxes: state ? state.boxes.map(function (b) { return { r: b.r, c: b.c }; }) : [],
         players: state ? state.players.map(function (p) { return { r: p.r, c: p.c, name: p.name }; }) : [],
-        rows: state ? state.rows : 0, cols: state ? state.cols : 0, complete: state ? isComplete(state) : false
+        rows: state ? state.rows : 0, cols: state ? state.cols : 0, complete: state ? isComplete(state) : false,
+        partyMode: partyMode, partyActive: party ? !!party.active : false, partyRound: party ? party.round : 0,
+        partyProgress: party ? (function () { var o = {}; Object.keys(party.progress).forEach(function (k) { o[k] = party.progress[k].pct; }); return o; })() : {},
+        partyTotals: party ? copyObj(party.totals) : {}, gauge: cheerKit ? cheerKit.getGauge() : null,
+        playerCount: session ? session.getPlayers().length : 0
       };
     },
-    _test: { tryMove: tryMove, buildSingleState: buildSingleState, buildCoopState: buildCoopState }
+    _test: { tryMove: tryMove, buildSingleState: buildSingleState, buildCoopState: buildCoopState },
+    reportNow: function (pct, moves) { if (mode === 'party') { reportPartyProgress(pct, moves || 1); return true; } return false; }
   };
 })();

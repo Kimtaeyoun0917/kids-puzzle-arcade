@@ -59,6 +59,11 @@
   var myTaps = 0, myPct = 0, oppPct = 0, oppTaps = 0;
   var hostDoneLocal = false, guestDone = false;
   var cellNodes = [];
+  // v1.3.0: 3~6인 파티 / 💖 응원 모드
+  var partyMode = null; // null | 'party' | 'cheer'
+  var party = null;
+  var lbCtl = null;
+  var cheerKit = null;
 
   function after(fn, ms) {
     var id = setTimeout(function () {
@@ -358,6 +363,8 @@
 
   function cleanupSession() {
     if (playBarCtl) { try { playBarCtl.destroy(); } catch (e) {} playBarCtl = null; }
+    if (lbCtl) { try { lbCtl.destroy(); } catch (e) {} lbCtl = null; }
+    if (cheerKit) { try { cheerKit.destroy(); } catch (e) {} cheerKit = null; }
     if (lobbyCtl) { try { lobbyCtl.destroy(); } catch (e) {} lobbyCtl = null; }
     if (session) { try { session.leave(); } catch (e) {} session = null; }
   }
@@ -366,6 +373,7 @@
     clearTimers();
     closeCurrentModal();
     phase = 'idle'; racePhase = 'idle';
+    party = null; partyMode = null;
     cleanupSession();
     playBarEl.innerHTML = '';
     hideRaceBanner();
@@ -448,9 +456,324 @@
     lobbyCtl = ArcadeMP.openLobby(lobbyBox, {
       gameId: GAME_ID,
       icon: '⚡',
-      onStart: startRaceFromLobby,
+      onStart: function (s) {
+        if (s.roomMode === 'cheer') return openPartyFromLobby(s, 'cheer');
+        if (s.getPlayers().length <= 2) return startRaceFromLobby(s);
+        return openPartyFromLobby(s, 'party');
+      },
       onCancel: function () { lobbyCtl = null; lobbyWrap.classList.add('hidden'); }
     });
+  }
+
+  /* ----------------------- v1.3.0: 3~6인 파티 / 💖 응원 모드 ----------------------- */
+  function copyObj(o) { var r = {}; for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k]; return r; }
+
+  function buildPartyRanking() {
+    var ps = session.getPlayers();
+    var arr = ps.map(function (p) { return { id: p.id, name: p.name, color: p.color, avatar: p.avatar, score: party.totals[p.id] || 0 }; });
+    arr.sort(function (a, b) { return b.score - a.score; });
+    arr.forEach(function (r, i) { r.rank = i + 1; });
+    return arr;
+  }
+
+  function updatePartyUi() {
+    if (!party) return;
+    var ps = session ? session.getPlayers() : [];
+    var rows = ps.map(function (p) {
+      var pr = party.progress[p.id] || { pct: 0, done: false };
+      var pct = pr.done ? 100 : Math.max(0, Math.min(100, Number(pr.pct) || 0));
+      var tot = party.totals[p.id] || 0;
+      return { id: p.id, value: pct, text: pr.done ? '완성!' : Math.round(pct) + '%', sub: partyMode === 'cheer' ? ('라운드 ' + party.round + '/' + party.totalRounds) : ('누적 ' + tot + '점 · 라운드 ' + party.round + '/' + party.totalRounds), done: !!pr.done, pct: pct };
+    });
+    rows.sort(function (a, b) { if (a.pct !== b.pct) return b.pct - a.pct; return (party.totals[b.id] || 0) - (party.totals[a.id] || 0); });
+    if (lbCtl) lbCtl.update(rows);
+    raceRoundPill.textContent = '라운드 ' + Math.max(1, party.round) + '/' + party.totalRounds + (localBoard && localBoard.name ? ' · ' + localBoard.name : '');
+    raceScorePill.textContent = partyMode === 'cheer' ? '💖 응원 모드' : '🏆 3판 점수 합산';
+    raceTapsPill.textContent = '돌리기 ' + myTaps;
+  }
+
+  function openPartyFromLobby(s, kind) {
+    partyMode = kind;
+    session = s; role = s.role; mode = 'party';
+    players.me = { name: s.me.name, color: s.me.color };
+    party = { active: false, totalRounds: 3, round: 0, progress: {}, totals: {}, orderCounter: 0, roundActive: false, roundTimer: null };
+    s.getPlayers().forEach(function (p) { party.totals[p.id] = 0; party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; });
+    raceRound = 0; myTaps = 0; myPct = 0; oppPct = 0; oppTaps = 0;
+    racePhase = 'waiting'; phase = 'playing'; localBoard = null;
+    lobbyWrap.classList.add('hidden');
+    showPlayScreen();
+    playBarCtl = ArcadeMP.mountPlayBar(playBarEl, s, { onLeave: confirmExit });
+    soloHud.classList.add('hidden');
+    raceHud.classList.add('hidden');
+    btnReset.classList.add('hidden');
+    boardEl.innerHTML = '';
+    boardEl.style.setProperty('--cols', 3);
+    boardEl.style.setProperty('--rows', 3);
+    if (partyMode === 'cheer') {
+      cheerKit = ArcadeMP.createCheerKit(s, {
+        container: playBarEl,
+        title: '💧 길 잇기 응원 모드',
+        panelTitle: '💖 우리 팀 별빛 게이지',
+        goalLabel: '세 판의 퍼즐 진행률을 모두 함께 모아 100%를 채워요! 승패는 없어요',
+        onFinish: function () { party.active = false; clearTimers(); },
+        onRestart: function () { hostStartPartyMatch(); },
+        onExit: function () { exitToMenu(false); }
+      });
+      pipeTipEl.textContent = '💖 같은 퍼즐을 함께 풀어 우리 팀 별빛 게이지를 채워요!';
+    } else {
+      lbCtl = ArcadeMP.mountLeaderboard(playBarEl, s, { title: '🏆 실시간 순위 (진행률 레이스)' });
+      pipeTipEl.textContent = '🏁 3판 점수 합산 레이스! 먼저 이으면 높은 점수를 받아요!';
+    }
+    updatePartyUi();
+    showRaceBanner('곧 시작...', role === 'host' ? '첫 라운드를 준비해요!' : '호스트가 시작하길 기다리는 중...', 'wait');
+    s.on('message', onPartyMessage);
+    s.on('peerBye', function (d) {
+      if (role === 'guest' && d && d.id === 'host') {
+        clearTimers(); if (party) party.active = false;
+        closeCurrentModal();
+        currentModal = ArcadeUI.modal({
+          icon: '😢', title: '호스트가 나갔어요', subtitle: '방장이 나가서 게임을 계속할 수 없어요.',
+          buttons: [{ label: '🎮 게임 메뉴로', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } }],
+          dismissible: false
+        });
+      } else if (role === 'host') {
+        ArcadeUI.toast((d && d.name ? d.name + ' 님이 나갔어요. ' : '한 명이 나갔어요. ') + '나머지 친구들과 계속해요!', 1900);
+        updatePartyUi();
+      }
+    });
+    s.on('peerJoin', function (d) { if (d && d.reconnected) ArcadeUI.toast('다시 연결됐어요! 🎉', 1400); });
+    s.on('error', function (e) { if (playEl && !playEl.classList.contains('hidden')) ArcadeUI.toast(ArcadeMP.errorMessageFor(e)); });
+    if (role === 'host') {
+      after(function () { if (session && !session.closed) hostStartPartyMatch(); }, 300);
+    } else {
+      racePhase = 'waiting';
+    }
+  }
+
+  function hostStartPartyMatch() {
+    if (!session || session.closed || role !== 'host' || !party) return;
+    clearTimers(); closeCurrentModal();
+    var ps = session.getPlayers();
+    party.totals = {};
+    ps.forEach(function (p) { party.totals[p.id] = 0; });
+    party.round = 0; party.active = true; party.roundActive = false;
+    if (partyMode === 'cheer' && cheerKit) cheerKit.reset();
+    session.send('pcp:start', { totalRounds: party.totalRounds, cheer: partyMode === 'cheer' });
+    racePhase = 'waiting';
+    showRaceBanner('곧 시작...', '첫 라운드를 준비해요!', 'wait');
+    updatePartyUi();
+    after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 300);
+  }
+
+  function hostStartPartyRound(keepRound) {
+    if (!session || session.closed || role !== 'host' || !party || !party.active) return;
+    clearTimers(); closeCurrentModal();
+    party.round = keepRound ? Math.max(1, party.round) : party.round + 1;
+    var cfg = RACE_STAGES[Math.min(party.round - 1, RACE_STAGES.length - 1)];
+    var seed = Math.floor(Math.random() * 899999999) + 1;
+    party.progress = {}; party.orderCounter = 0;
+    session.getPlayers().forEach(function (p) { party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; });
+    party.roundActive = true;
+    localBoard = generateBoard(cfg.rows, cfg.cols, seed, cfg.minPath, cfg.name);
+    myTaps = 0; myPct = 0;
+    racePhase = 'playing'; phase = 'playing';
+    hideRaceBanner();
+    buildPipeBoard(localBoard);
+    updatePartyUi();
+    session.send('pcp:round', { round: party.round, totalRounds: party.totalRounds, rows: cfg.rows, cols: cfg.cols, seed: seed, minPath: cfg.minPath, name: cfg.name, cheer: partyMode === 'cheer' });
+    ArcadeAudio.play('tick');
+    if (party.roundTimer) clearTimeout(party.roundTimer);
+    party.roundTimer = setTimeout(function () { if (party && party.roundActive) hostFinishPartyRound(); }, 45000);
+  }
+
+  function cheerOverallPct(id) {
+    var pr = party.progress[id] || { pct: 0 };
+    var pct = pr.done ? 100 : (Number(pr.pct) || 0);
+    return Math.min(100, Math.round((((party.round - 1) * 100) + pct) / party.totalRounds));
+  }
+
+  function pushPartyStandings() {
+    if (role !== 'host' || !party) return;
+    var ids = session.getPlayers().map(function (p) { return p.id; });
+    var st = ids.map(function (id) {
+      var pr = party.progress[id] || { pct: 0, taps: 0, done: false, order: 0 };
+      return { id: id, pct: pr.pct, taps: pr.taps, done: !!pr.done, order: pr.order };
+    });
+    session.send('pcp:standings', { round: party.round, standings: st, totals: copyObj(party.totals) });
+    updatePartyUi();
+  }
+
+  function hostSetProgress(id, pct, taps) {
+    if (role !== 'host' || !party || !party.roundActive) return;
+    var pr = party.progress[id];
+    if (!pr) { pr = party.progress[id] = { pct: 0, taps: 0, done: false, order: 0 }; }
+    if (pr.done) return;
+    pct = Math.max(0, Math.min(100, Number(pct) || 0));
+    pr.pct = Math.max(pr.pct, pct);
+    pr.taps = Number(taps) || pr.taps;
+    if (pr.pct >= 100) { pr.pct = 100; pr.done = true; pr.order = ++party.orderCounter; }
+    if (partyMode === 'cheer' && cheerKit) cheerKit.setPlayerProgress(id, cheerOverallPct(id));
+    pushPartyStandings();
+    var ids = session.getPlayers().map(function (p) { return p.id; });
+    var allDone = ids.length > 0 && ids.every(function (x) { return party.progress[x] && party.progress[x].done; });
+    if (allDone) {
+      if (party.roundTimer) clearTimeout(party.roundTimer);
+      party.roundTimer = null;
+      after(function () { hostFinishPartyRound(); }, 160);
+    }
+  }
+
+  function hostFinishPartyRound() {
+    if (role !== 'host' || !party || !party.roundActive) return;
+    party.roundActive = false;
+    if (party.roundTimer) clearTimeout(party.roundTimer);
+    var ids = session.getPlayers().map(function (p) { return p.id; });
+    var n = Math.max(1, ids.length);
+    var rows = ids.map(function (id) {
+      var pr = party.progress[id] || { pct: 0, taps: 0, done: false, order: 0 };
+      return { id: id, pct: pr.done ? 100 : pr.pct, taps: pr.taps, done: !!pr.done, order: pr.order };
+    });
+    rows.sort(function (a, b) { if (a.done && b.done) return a.order - b.order; if (a.done) return -1; if (b.done) return 1; return b.pct - a.pct; });
+    rows.forEach(function (r, i) { r.rank = i + 1; r.pts = partyMode === 'cheer' ? 0 : (n - i); });
+    if (partyMode !== 'cheer') rows.forEach(function (r) { party.totals[r.id] = (party.totals[r.id] || 0) + r.pts; });
+    var over = party.round >= party.totalRounds;
+    var data = { round: party.round, totalRounds: party.totalRounds, cheer: partyMode === 'cheer', rows: rows, totals: copyObj(party.totals), matchOver: over && partyMode !== 'cheer' };
+    if (over && partyMode !== 'cheer') data.finalRanking = buildPartyRanking();
+    session.send('pcp:result', data);
+    applyPartyResult(data);
+    if (partyMode === 'cheer') {
+      if (cheerKit && cheerKit.isFinished()) { party.active = false; return; }
+      if (over) {
+        party.active = false;
+        after(function () { if (cheerKit && !cheerKit.isFinished()) cheerKit.finish(); }, 1500);
+        return;
+      }
+      after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 1750);
+    } else if (!data.matchOver) {
+      after(function () { if (party.active && session && !session.closed) hostStartPartyRound(false); }, 1750);
+    } else {
+      party.active = false;
+    }
+  }
+
+  function applyPartyResult(data) {
+    if (!party) return;
+    clearTimers();
+    party.round = data.round || party.round;
+    if (data.totals) party.totals = data.totals;
+    if (data.rows) data.rows.forEach(function (r) { if (!party.progress[r.id]) party.progress[r.id] = { pct: 0, taps: 0, done: false, order: 0 }; party.progress[r.id].pct = r.pct; party.progress[r.id].done = !!r.done; });
+    racePhase = 'result';
+    var myId = session ? session.me.id : 'host';
+    var myRow = null;
+    (data.rows || []).forEach(function (r) { if (r.id === myId) myRow = r; });
+    updatePartyUi();
+    if (data.cheer) {
+      showRaceBanner(myRow && myRow.done ? '👏 완성했어요!' : '💪 함께 채워 가요!', '라운드 ' + data.round + '/' + data.totalRounds + (myRow && myRow.done ? ' · ' + myRow.taps + '번 돌렸어요' : ' · 진행 ' + Math.round(myRow ? myRow.pct : 0) + '%'), myRow && myRow.done ? 'win' : 'wait');
+      if (myRow && myRow.done) { ArcadeAudio.play('star'); }
+    } else {
+      var rank = myRow ? myRow.rank : null;
+      if (rank === 1) {
+        showRaceBanner('🥇 1위!', '라운드 ' + data.round + (data.matchOver ? ' · 경기 종료!' : ' · 다음 라운드 준비!'), 'win');
+        ArcadeAudio.play('star'); ArcadeAudio.play('win'); ArcadeUI.confetti(30); ArcadeUI.vibrate([45, 35, 70]);
+      } else if (rank) {
+        showRaceBanner('👏 ' + rank + '위!', '라운드 ' + data.round + ' · +' + myRow.pts + '점 (누적 ' + (party.totals[myId] || 0) + '점)', 'win');
+        ArcadeAudio.play('tick');
+      } else {
+        showRaceBanner('다음엔 더!', '라운드 ' + data.round, 'lose');
+      }
+    }
+    after(function () {
+      if (!party) return;
+      if (data.matchOver) showPartyFinal(data);
+      else if (role === 'guest' && party.active) showRaceBanner('다음 라운드 준비 중...', '호스트가 시작하면 바로 시작돼요!', 'wait');
+    }, 1700);
+  }
+
+  function showPartyFinal(data) {
+    var ranking = data.finalRanking || buildPartyRanking();
+    var myId = session.me.id;
+    var myRank = 1;
+    ranking.forEach(function (r) { if (r.id === myId) myRank = r.rank; });
+    var medals = ['🥇', '🥈', '🥉'];
+    var html = '<div class="mp-final-rank">';
+    ranking.forEach(function (r, i) {
+      html += '<div class="mp-final-row' + (r.id === myId ? ' me' : '') + '"><span>' + (i < 3 ? medals[i] : (i + 1)) + '</span>' +
+        '<span class="mfr-dot" style="background:' + ArcadeUI.esc(r.color) + '">' + ArcadeUI.esc(r.avatar || '') + '</span>' +
+        '<b>' + ArcadeUI.esc(r.name) + '</b><span>' + r.score + '점</span></div>';
+    });
+    html += '</div>';
+    var buttons = [];
+    if (role === 'host') {
+      buttons.push({ label: '🔁 다시 레이스', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { hostStartPartyMatch(); }, 60); } });
+    } else {
+      buttons.push({ label: '🔁 다시 레이스 요청', variant: 'pink', sfx: 'tap', onClick: function () { currentModal = null; if (session) { session.send('pcp:rematch', {}); ArcadeUI.toast('다시 레이스를 요청했어요! ⚡'); } } });
+    }
+    buttons.push({ label: '🏠 게임 메뉴로', variant: 'white', sfx: 'tap', onClick: function () { currentModal = null; setTimeout(function () { exitToMenu(false); }, 60); } });
+    currentModal = ArcadeUI.modal({
+      icon: myRank === 1 ? '🏆' : '👏',
+      title: myRank === 1 ? '레이스 승리! 1위예요!' : myRank + '위! 잘했어요!',
+      subtitle: '3판 점수 합산 · ' + ranking.length + '명 실시간 레이스',
+      html: html,
+      buttons: buttons,
+      dismissible: false
+    });
+    if (myRank === 1) { ArcadeAudio.play('win'); ArcadeUI.confetti(46); }
+    else ArcadeAudio.play('connect');
+  }
+
+  function onPartyMessage(msg) {
+    if (!session || session.closed || !party) return;
+    var t = msg.type, data = msg.data || {};
+    if (role === 'host') {
+      if (t === 'pcp:progress') hostSetProgress(msg.from, data.pct, data.taps);
+      else if (t === 'pcp:rematch') { if (partyMode === 'party' && !party.active) { closeCurrentModal(); hostStartPartyMatch(); } }
+      return;
+    }
+    if (t === 'pcp:start') {
+      clearTimers(); closeCurrentModal();
+      party.round = 0; party.totals = {}; party.totalRounds = data.totalRounds || 3; party.active = true;
+      party.progress = {};
+      session.getPlayers().forEach(function (p) { party.totals[p.id] = 0; party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; });
+      raceRound = 0; racePhase = 'waiting';
+      updatePartyUi();
+    } else if (t === 'pcp:round') {
+      clearTimers(); closeCurrentModal(); hideRaceBanner();
+      party.round = data.round || 1;
+      party.roundActive = true;
+      myTaps = 0; myPct = 0;
+      raceRound = party.round;
+      racePhase = 'playing'; phase = 'playing';
+      party.progress = party.progress || {};
+      session.getPlayers().forEach(function (p) { if (!party.progress[p.id]) party.progress[p.id] = { pct: 0, taps: 0, done: false, order: 0 }; else { party.progress[p.id].pct = 0; party.progress[p.id].done = false; party.progress[p.id].taps = 0; } });
+      localBoard = generateBoard(data.rows, data.cols, data.seed, data.minPath, data.name);
+      buildPipeBoard(localBoard);
+      updatePartyUi();
+      ArcadeAudio.play('tick');
+    } else if (t === 'pcp:standings') {
+      if (data.totals) party.totals = data.totals;
+      (data.standings || []).forEach(function (st) {
+        if (!party.progress[st.id]) party.progress[st.id] = { pct: 0, taps: 0, done: false, order: 0 };
+        party.progress[st.id].pct = st.pct; party.progress[st.id].done = !!st.done; party.progress[st.id].taps = st.taps; party.progress[st.id].order = st.order;
+      });
+      updatePartyUi();
+    } else if (t === 'pcp:result') {
+      party.roundActive = false;
+      applyPartyResult(data);
+    }
+  }
+
+  function reportPartyProgress(pct, taps) {
+    if (!party || !party.roundActive) return;
+    var myId = session.me.id;
+    if (role === 'host') {
+      hostSetProgress('host', pct, taps);
+    } else {
+      var pr = party.progress[myId] || { pct: 0, done: false };
+      if (pr.done) return;
+      pr.pct = Math.max(pr.pct || 0, pct); pr.taps = taps; if (pct >= 100) pr.done = true;
+      updatePartyUi();
+      session.send('pcp:progress', { pct: pct, taps: taps });
+    }
   }
 
   function startRaceFromLobby(s) {
@@ -699,6 +1022,19 @@
       updateRaceHud();
       session.send('pc:progress', { pct: myPct, taps: myTaps });
       if (res2.won) onLocalWinRace();
+      return;
+    }
+    if (mode === 'party') {
+      if (racePhase !== 'playing' || !session || session.closed || !party || !party.roundActive) return;
+      var mine = party.progress[session.me.id];
+      if (mine && mine.done) return;
+      rotateCellVisual(localBoard, r, c);
+      ArcadeAudio.play('rotate');
+      myTaps++;
+      var res3 = updateFlowUI(localBoard);
+      var pct3 = res3.won ? 100 : Math.min(99, res3.pct);
+      myPct = pct3;
+      reportPartyProgress(pct3, myTaps);
     }
   }
 
@@ -787,6 +1123,11 @@
       return {
         mode: mode, role: role, phase: phase, racePhase: racePhase, stageIdx: stageIdx, raceRound: raceRound,
         soloTaps: soloTaps, myTaps: myTaps, myPct: myPct, oppPct: oppPct, score: { me: raceScore.me, opp: raceScore.opp },
+        partyMode: partyMode, partyActive: party ? !!party.active : false, partyRound: party ? party.round : 0,
+        partyProgress: party ? (function () { var o = {}; Object.keys(party.progress).forEach(function (k) { o[k] = party.progress[k].pct; }); return o; })() : {},
+        partyTotals: party ? copyObj(party.totals) : {}, gauge: cheerKit ? cheerKit.getGauge() : null,
+        playerCount: session ? session.getPlayers().length : 0,
+        partyDomFilter: document.querySelectorAll('.mp-leaderboard .mp-lb-row').length,
         board: localBoard ? {
           rows: localBoard.rows, cols: localBoard.cols, par: localBoard.par, pathLen: localBoard.pathLen,
           path: localBoard.path.map(function (p) { return [p.r, p.c]; }),

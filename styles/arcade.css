@@ -331,3 +331,29 @@ body.arcade-launcher { padding-bottom: 24px; }
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 .arcade-footer .heart { color: #ff5ea8; }
+
+/* ==================================================================
+   v1.3.0 — 태블릿 반응형 (세로 768+ · 가로/큰 화면 1024+)
+   ================================================================== */
+@media (min-width: 768px) {
+  .arcade-wrap { max-width: 960px; padding: calc(18px + var(--safe-top)) 24px calc(36px + var(--safe-bottom)); }
+  .hero { padding: 22px 18px 18px; }
+  .hero-logo { font-size: clamp(2.4rem, 5vw, 3rem); }
+  .hero-sub { font-size: 1.05rem; }
+  .hero-refresh, .sound-btn { height: 46px; font-size: 0.95rem; }
+  .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .game-title { font-size: 1.2rem; }
+  .game-sub { font-size: 0.9rem; }
+  .game-card { border-radius: 24px; }
+  .game-card-cta { font-size: 1rem; padding: 12px 14px; }
+  .arcade-footer { font-size: 0.86rem; }
+  .update-banner { padding: 12px 16px; font-size: 0.95rem; }
+  .arcade-settings .as-row { font-size: 0.95rem; }
+  .arcade-settings .as-status { font-size: 0.84rem; }
+}
+@media (min-width: 1024px) {
+  .arcade-wrap { max-width: 1180px; padding: 22px 32px 44px; }
+  .hero-logo { font-size: 3.1rem; }
+  .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .section-head h2 { font-size: 1.4rem; }
+}
