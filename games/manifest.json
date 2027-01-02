@@ -125,7 +125,7 @@
       "players": "1~6인 대결·응원",
       "path": "games/meowdoku/index.html",
       "stages": 20,
-      "stagesLabel": "20스테이지 (5×5→8×8) · 무한 레벨 · 오늘의 퍼즐 · 2~6인 레이스",
+      "stagesLabel": "20스테이지 · 무한 레벨 · 오늘의 퍼즐 · 레이스",
       "weekAdded": "2027-01-02",
       "theme": [
         "#ffd9a8",
