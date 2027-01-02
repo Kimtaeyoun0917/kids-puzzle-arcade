@@ -4,7 +4,7 @@
   "description": "아이들의 매주 자라는 미니게임 놀이터",
   "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#dff5ff",
   "theme_color": "#ffd1ea",
   "lang": "ko",

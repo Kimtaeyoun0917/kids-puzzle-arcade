@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#fbf4ea" />
+  <meta name="description" content="미야오도쿠 — 색깔 영역마다 고양이 한 마리씩 숨은 자리를 찾는 두뇌 퍼즐" />
+  <title>🐱 미야오도쿠 — 별빛 퍼즐 아케이드</title>
+  <link rel="stylesheet" href="../../shared/theme.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sky-bg g-meow">
+
+  <!-- 자체 제작 턱시도 고양이 얼굴 SVG (외부 이미지 없음) -->
+  <svg class="md-svg-defs" aria-hidden="true" focusable="false" width="0" height="0">
+    <defs>
+      <symbol id="catFace" viewBox="0 0 100 100">
+        <path d="M14 42 L10 5 L43 21 Z" fill="#2f2a30"/>
+        <path d="M86 42 L90 5 L57 21 Z" fill="#2f2a30"/>
+        <path d="M19 35 L16 14 L36 25 Z" fill="#f3a0b8"/>
+        <path d="M81 35 L84 14 L64 25 Z" fill="#f3a0b8"/>
+        <ellipse cx="50" cy="54" rx="41" ry="37" fill="#2f2a30"/>
+        <ellipse cx="50" cy="70" rx="27" ry="19" fill="#ffffff"/>
+        <path d="M50 22 C45 32 43 41 43 51 L57 51 C57 41 55 32 50 22 Z" fill="#ffffff"/>
+        <circle cx="33" cy="51" r="13.5" fill="#ffffff"/>
+        <circle cx="67" cy="51" r="13.5" fill="#ffffff"/>
+        <circle cx="34" cy="52" r="8.2" fill="#181418"/>
+        <circle cx="66" cy="52" r="8.2" fill="#181418"/>
+        <circle cx="37.5" cy="48.5" r="2.8" fill="#ffffff"/>
+        <circle cx="69.5" cy="48.5" r="2.8" fill="#ffffff"/>
+        <path d="M43 66 L57 66 L50 74 Z" fill="#f28aa8"/>
+        <path d="M50 74 C50 79 44 81 40 79 M50 74 C50 79 56 81 60 79" stroke="#2f2a30" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+        <path d="M23 67 L5 63 M23 75 L5 77 M77 67 L95 63 M77 75 L95 77" stroke="#2f2a30" stroke-width="2.2" stroke-linecap="round" opacity="0.8"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="page md-page">
+
+    <!-- ================= 메뉴 ================= -->
+    <section id="menu" class="screen">
+      <header class="topbar">
+        <a class="btn-back" id="backLink" href="../../index.html" data-sfx="tap">◀ 아케이드</a>
+        <div class="top-title">🐱 미야오도쿠</div>
+        <button class="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+      </header>
+
+      <div class="md-hero" aria-hidden="true">
+        <span class="md-hero-tile t1"></span>
+        <span class="md-hero-tile t2"></span>
+        <span class="md-hero-tile t3"></span>
+        <span class="md-hero-tile t4"></span>
+        <svg class="md-hero-cat" viewBox="0 0 100 100"><use href="#catFace"/></svg>
+      </div>
+      <h1 class="game-hero-title md-title">미야오도쿠</h1>
+      <p class="tagline">색깔 영역마다 <b>고양이 한 마리</b>씩!<br />가로·세로에도 한 마리, 고양이끼리 <b>닿지 않게</b> 숨은 자리를 찾아요!</p>
+
+      <div class="menu-actions">
+        <button class="btn btn-pink btn-xl" id="btnStages" type="button" data-sfx="tap">🗺 스테이지 <small>20스테이지 · 5×5 → 8×8 · 별점 도전</small></button>
+        <button class="btn btn-blue btn-xl" id="btnInfinite" type="button" data-sfx="tap">♾️ 무한 레벨 <small id="infBestLabel">레벨이 오를수록 보드가 커져요</small></button>
+        <button class="btn btn-mint btn-xl" id="btnDaily" type="button" data-sfx="tap">📅 오늘의 퍼즐 <small id="dailyLabel">날짜마다 새 퍼즐!</small></button>
+        <button class="btn btn-purple btn-xl" id="btnMP" type="button" data-sfx="tap">⚔️💖 2~6인 실시간 대결·응원 <small>같은 보드로 누가 먼저 완성할까요?</small></button>
+      </div>
+
+      <!-- 스테이지 목록 -->
+      <div id="stagePanel" class="panel hidden">
+        <h2 class="panel-title">🗺 스테이지 고르기</h2>
+        <div id="stageGrid" class="md-stage-grid"></div>
+        <button class="btn btn-white btn-block" id="btnStageBack" type="button" data-sfx="tap" style="margin-top:12px">← 처음으로</button>
+      </div>
+
+      <!-- 멀티플레이 로비 -->
+      <div id="lobbyWrap" class="panel hidden">
+        <div class="battle-intro">
+          <div class="battle-intro-title">⚔️ 2~6인 미야오도쿠 레이스는 이렇게!</div>
+          <ul>
+            <li>모두 <b>똑같은 고양이 퍼즐</b>을 각자 자기 화면에서 풀어요.</li>
+            <li><b>🏆 대결 모드</b>: 먼저 완성한 사람이 1위! 진행률(<b>놓은 고양이/전체</b>)과 <b>남은 하트</b>가 실시간으로 보여요.</li>
+            <li><b>💖 응원 모드</b>: 승패 없이 다 같이 팀 별빛 게이지를 채우고 응원 스티커를 주고받아요!</li>
+            <li>하트 3개를 다 쓰면 그 판은 탈락! 친구를 기다리며 결과를 함께 봐요.</li>
+          </ul>
+        </div>
+        <div id="lobbyBox"></div>
+      </div>
+
+      <div class="rules-card md-rules-card">
+        <div class="rule"><span class="rule-num">1</span><div><b>색상당 고양이 1마리</b> — 같은 색 영역에는 고양이가 딱 하나만 살아요.</div></div>
+        <div class="rule"><span class="rule-num">2</span><div><b>열과 행당 고양이 1마리</b> — 모든 가로줄과 세로줄에 고양이가 정확히 한 마리!</div></div>
+        <div class="rule"><span class="rule-num">3</span><div><b>고양이는 서로 닿을 수 없어요</b> — 옆·위·아래는 물론 대각선으로도 닿으면 안 돼요.</div></div>
+        <div class="rule"><span class="rule-num">4</span><div><b>빈 칸을 한 번 탭</b>하면 ❌, <b>두 번 톡톡(더블탭)</b>하면 🐱! 아래 도구로 ❓ 메모도 남길 수 있어요.</div></div>
+      </div>
+    </section>
+
+    <!-- ================= 플레이 ================= -->
+    <section id="play" class="screen hidden">
+      <div id="playBar"></div>
+      <div class="md-layout">
+        <div class="md-main">
+          <div class="md-head">
+            <button id="btnPlayBack" class="md-circ" type="button" aria-label="뒤로 가기" data-sfx="tap">←</button>
+            <div class="md-head-mid">
+              <h2 id="levelTitle" class="md-level-title">레벨 1</h2>
+              <div id="levelSub" class="md-level-sub">5×5 · 첫 고양이</div>
+            </div>
+            <button id="btnSettings" class="md-circ" type="button" aria-label="설정" data-sfx="tap">⚙️</button>
+          </div>
+
+          <div class="md-stats">
+            <div class="md-pill md-count-pill" id="countPill">
+              <svg class="md-mini-cat" viewBox="0 0 100 100" aria-hidden="true"><use href="#catFace"/></svg>
+              <b id="placedText">0/5</b>
+            </div>
+            <div class="md-pill md-heart-pill" id="heartsBox" aria-label="하트 3개"></div>
+          </div>
+
+          <div class="md-rules" id="ruleBadges" role="group" aria-label="규칙">
+            <button type="button" class="md-rule" data-rule="1" data-sfx="tap">색상당 고양이 1마리</button>
+            <button type="button" class="md-rule" data-rule="2" data-sfx="tap">열과 행당 고양이 1마리</button>
+            <button type="button" class="md-rule" data-rule="3" data-sfx="tap">고양이는 서로 닿을 수 없어요</button>
+          </div>
+
+          <div class="md-board-frame">
+            <div id="board" class="md-board" role="grid" aria-label="미야오도쿠 보드"></div>
+            <div id="raceBanner" class="race-banner hidden" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <aside class="md-side">
+          <div class="md-modes" role="group" aria-label="놓기 도구">
+            <button type="button" class="md-mode-btn" data-mode="cat" id="modeCat" data-sfx="tap">🐱 고양이</button>
+            <button type="button" class="md-mode-btn selected" data-mode="x" id="modeX" data-sfx="tap">❌ X</button>
+            <button type="button" class="md-mode-btn" data-mode="q" id="modeQ" data-sfx="tap">❓ ?</button>
+          </div>
+          <div class="md-controls">
+            <button type="button" class="btn btn-yellow btn-sm" id="btnHint" data-sfx="tap">💡 힌트</button>
+            <button type="button" class="btn btn-white btn-sm" id="btnUndo" data-sfx="tap">↩️ 되돌리기</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnReset" data-sfx="tap">🔄 다시 하기</button>
+          </div>
+          <div id="hintBar" class="md-hint hidden" role="status" aria-live="polite"></div>
+          <div id="mpSide" class="md-mp-side"></div>
+          <div id="settingsPanel" class="md-settings panel hidden">
+            <h3 class="panel-title">⚙️ 설정</h3>
+            <div class="md-set-row">
+              <span>자동 X 표시 <small>고양이를 놓으면 같은 색 영역·행·열·주변 8칸에 X를 채워요</small></span>
+              <button type="button" class="md-toggle" id="autoXToggle" aria-pressed="true" aria-label="자동 X 표시"></button>
+            </div>
+            <div class="md-set-row">
+              <span>효과음 <small id="soundStateText">켜짐</small></span>
+              <button type="button" class="btn btn-blue btn-sm" id="soundToggle">🔊 소리 켜짐</button>
+            </div>
+            <button type="button" class="btn btn-white btn-sm btn-block" id="btnHelp" style="margin-top:8px" data-sfx="tap">🧩 규칙 다시 보기</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../shared/config.js"></script>
+  <script src="../../shared/audio.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="../../shared/ui.js"></script>
+  <script src="../../shared/multiplayer.js"></script>
+  <script src="core.js"></script>
+  <script src="stages.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
